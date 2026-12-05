@@ -86,6 +86,7 @@ public final class ConnectionSelectionHandler extends AbstractTableSelectionHand
       clearJdbc();
       clearHttp();
       clearJmx();
+      clearOs();
       connectionPanel.getJButtonTemplate().setEnabled(false);
       ButtonPanelBindings.setViewMode(connectionButtonPanel, false);
       if (!checkboxConfig.isSelected()) {
@@ -99,6 +100,7 @@ public final class ConnectionSelectionHandler extends AbstractTableSelectionHand
       clearJdbc();
       clearHttp();
       clearJmx();
+      clearOs();
       connectionPanel.getJButtonTemplate().setEnabled(false);
       ButtonPanelBindings.setViewMode(connectionButtonPanel, false);
       if (!checkboxConfig.isSelected()) {
@@ -113,16 +115,25 @@ public final class ConnectionSelectionHandler extends AbstractTableSelectionHand
       fillHttp(info);
       clearJdbc();
       clearJmx();
+      clearOs();
       connectionPanel.setSelectedTabFull(ConnectionTypeTabPane.HTTP);
     } else if (ConnectionType.JMX.equals(type)) {
       fillJmx(info);
       clearJdbc();
       clearHttp();
+      clearOs();
       connectionPanel.setSelectedTabFull(ConnectionTypeTabPane.JMX);
+    } else if (ConnectionType.OS.equals(type)) {
+      fillOs(info);
+      clearJdbc();
+      clearHttp();
+      clearJmx();
+      connectionPanel.setSelectedTabFull(ConnectionTypeTabPane.OS);
     } else {
       fillJdbc(info);
       clearHttp();
       clearJmx();
+      clearOs();
       connectionPanel.setSelectedTabFull(ConnectionTypeTabPane.JDBC);
     }
 
@@ -172,6 +183,13 @@ public final class ConnectionSelectionHandler extends AbstractTableSelectionHand
     connectionPanel.getJTextFieldJmxURL().setText(info.getUrl());
     connectionPanel.getJTextFieldJmxUserName().setText(info.getUserName());
     connectionPanel.getJTextFieldJmxPassword().setText(info.getPassword());
+  }
+
+  private void fillOs(ConnectionInfo info) {
+    connectionPanel.getJTextFieldOsName().setText(info.getName());
+    connectionPanel.getJTextFieldOsURL().setText(info.getUrl());
+    connectionPanel.getJTextFieldOsUserName().setText(info.getUserName());
+    connectionPanel.getJTextFieldOsPassword().setText(info.getPassword());
   }
 
   private void clearJdbc() {
@@ -224,5 +242,20 @@ public final class ConnectionSelectionHandler extends AbstractTableSelectionHand
 
     connectionPanel.getJTextFieldJmxName().setPrompt(bundleDefault.getString("cName"));
     connectionPanel.getJTextFieldJmxUserName().setPrompt(bundleDefault.getString("cUserName"));
+  }
+
+  private void clearOs() {
+    connectionPanel.getJTextFieldOsName().setEditable(false);
+    connectionPanel.getJTextFieldOsURL().setEditable(false);
+    connectionPanel.getJTextFieldOsUserName().setEditable(false);
+    connectionPanel.getJTextFieldOsPassword().setEditable(false);
+
+    connectionPanel.getJTextFieldOsName().setText("");
+    connectionPanel.getJTextFieldOsURL().setText("");
+    connectionPanel.getJTextFieldOsUserName().setText("");
+    connectionPanel.getJTextFieldOsPassword().setText("");
+
+    connectionPanel.getJTextFieldOsName().setPrompt(bundleDefault.getString("cName"));
+    connectionPanel.getJTextFieldOsUserName().setPrompt(bundleDefault.getString("cUserName"));
   }
 }

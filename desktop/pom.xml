@@ -31,6 +31,7 @@
 
     <bdb-version>5.0.73</bdb-version>
     <gson-version>2.13.1</gson-version>
+    <oshi-version>6.8.0</oshi-version>
     <painless-gridbag-version>1.0.6</painless-gridbag-version>
     <LGoodDatePicker-version>11.2.1</LGoodDatePicker-version>
     <commons-dbcp2-version>2.9.0</commons-dbcp2-version>
@@ -93,6 +94,12 @@
       <groupId>com.google.code.gson</groupId>
       <artifactId>gson</artifactId>
       <version>${gson-version}</version>
+    </dependency>
+
+    <dependency>
+      <groupId>com.github.oshi</groupId>
+      <artifactId>oshi-core</artifactId>
+      <version>${oshi-version}</version>
     </dependency>
 
     <dependency>

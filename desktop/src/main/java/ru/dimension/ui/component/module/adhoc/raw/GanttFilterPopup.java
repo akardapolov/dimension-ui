@@ -92,7 +92,6 @@ public class GanttFilterPopup {
     JLabel titleLabel = new JLabel("Filter");
     titleLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
 
-    // Цвет текста из LaF
     Color titleColor = LaF.getBackgroundColor(LafColorGroup.LABEL_FONT_COLOR, LaF.getLafType());
     if (titleColor == null) titleColor = Color.BLACK;
     titleLabel.setForeground(titleColor);

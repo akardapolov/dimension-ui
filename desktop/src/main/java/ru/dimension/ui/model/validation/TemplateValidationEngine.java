@@ -78,7 +78,9 @@ public final class TemplateValidationEngine {
       }
     }
 
-    boolean urlRequired = draft.getConnectionType() != ConnectionType.JMX || !draft.isJmxLocalMode();
+    boolean localMode = (draft.getConnectionType() == ConnectionType.JMX && draft.isJmxLocalMode())
+        || (draft.getConnectionType() == ConnectionType.OS && draft.isOsLocalMode());
+    boolean urlRequired = !localMode;
     if (urlRequired && (draft.getConnUrl() == null || draft.getConnUrl().trim().isEmpty())) {
       issues.add(new ValidationIssue(ValidationSection.CONNECTION, "conn.url", ValidationSeverity.ERROR,
                                      "URL is required", null));

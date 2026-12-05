@@ -27,6 +27,7 @@ import ru.dimension.ui.component.module.report.event.RemoveChartEvent;
 import ru.dimension.ui.manager.ProfileManager;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.config.Metric;
+import ru.dimension.ui.view.table.RowPickActions;
 import ru.dimension.ui.view.table.icon.ModelIconProviders;
 import ru.dimension.ui.view.table.row.Rows.ColumnRow;
 import ru.dimension.ui.view.table.row.Rows.MetricRow;
@@ -117,6 +118,8 @@ public class MetricColumnPanel extends JXTaskPane {
             .build()
     );
 
+    RowPickActions.install(tt, MetricRow::isPick);
+
     JXTable table = tt.table();
     table.setShowVerticalLines(true);
     table.setShowHorizontalLines(true);
@@ -146,6 +149,8 @@ public class MetricColumnPanel extends JXTaskPane {
             .rowIconInColumn("name")
             .build()
     );
+
+    RowPickActions.install(tt, ColumnRow::isPick);
 
     JXTable table = tt.table();
     table.setShowVerticalLines(true);

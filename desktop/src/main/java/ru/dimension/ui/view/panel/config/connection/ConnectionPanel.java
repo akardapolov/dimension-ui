@@ -3,6 +3,7 @@ package ru.dimension.ui.view.panel.config.connection;
 import static ru.dimension.ui.model.view.tab.ConnectionTypeTabPane.HTTP;
 import static ru.dimension.ui.model.view.tab.ConnectionTypeTabPane.JDBC;
 import static ru.dimension.ui.model.view.tab.ConnectionTypeTabPane.JMX;
+import static ru.dimension.ui.model.view.tab.ConnectionTypeTabPane.OS;
 
 import java.util.ResourceBundle;
 import jakarta.inject.Inject;
@@ -61,6 +62,11 @@ public class ConnectionPanel extends JPanel {
   private final JXTextField jTextFieldJmxUserName;
   private final JPasswordField jTextFieldJmxPassword;
 
+  private final JXTextField jTextFieldOsName;
+  private final JXTextField jTextFieldOsURL;
+  private final JXTextField jTextFieldOsUserName;
+  private final JPasswordField jTextFieldOsPassword;
+
   @Inject
   public ConnectionPanel(@Named("connectionButtonPanel") ButtonPanel connectionButtonPanel,
                          @Named("connectionTemplateCase") JXTableCase connectionTemplateCase) {
@@ -116,6 +122,17 @@ public class ConnectionPanel extends JPanel {
     this.jTextFieldJmxUserName.setEditable(false);
     this.jTextFieldJmxPassword = new JPasswordField();
     this.jTextFieldJmxPassword.setEditable(false);
+    this.jTextFieldOsName = new JXTextField();
+    this.jTextFieldOsName.setPrompt(bundleDefault.getString("cName"));
+    this.jTextFieldOsName.setEditable(false);
+    this.jTextFieldOsURL = new JXTextField();
+    this.jTextFieldOsURL.setPrompt(bundleDefault.getString("cOsURL"));
+    this.jTextFieldOsURL.setEditable(false);
+    this.jTextFieldOsUserName = new JXTextField();
+    this.jTextFieldOsUserName.setPrompt(bundleDefault.getString("cUserName"));
+    this.jTextFieldOsUserName.setEditable(false);
+    this.jTextFieldOsPassword = new JPasswordField();
+    this.jTextFieldOsPassword.setEditable(false);
 
     this.connectionTemplateCase = connectionTemplateCase;
 
@@ -130,6 +147,10 @@ public class ConnectionPanel extends JPanel {
     this.jTextFieldJmxURL.setBorder(finalBorder);
     this.jTextFieldJmxUserName.setBorder(finalBorder);
     this.jTextFieldJmxPassword.setBorder(finalBorder);
+    this.jTextFieldOsName.setBorder(finalBorder);
+    this.jTextFieldOsURL.setBorder(finalBorder);
+    this.jTextFieldOsUserName.setBorder(finalBorder);
+    this.jTextFieldOsPassword.setBorder(finalBorder);
 
     JPanel jarPanel = new TextFieldWithButtonPanel(jarButton, jTextFieldConnectionJar);
 
@@ -184,6 +205,20 @@ public class ConnectionPanel extends JPanel {
 
     gblJMX.done();
 
+    JPanel osPanel = new JPanel();
+    PainlessGridBag gblOS = new PainlessGridBag(osPanel, PGHelper.getPGConfig(), false);
+    gblOS.row()
+        .cell(new JLabel("Name")).cell(jTextFieldOsName).fillX()
+        .cell(new JLabel("          ")).cell(new JLabel("User name")).cell(jTextFieldOsUserName).fillX();
+    gblOS.row()
+        .cell(new JLabel("URL")).cell(jTextFieldOsURL).fillX()
+        .cell(new JLabel("          ")).cell(new JLabel("Password")).cell(jTextFieldOsPassword).fillX();
+    gblOS.row()
+        .cellXRemainder(new JLabel(bundleDefault.getString("cOsHint"))).fillX();
+    gblOS.row().cellXYRemainder(new JLabel()).fillXY();
+
+    gblOS.done();
+
     JPanel templatePanel = new JPanel();
     PainlessGridBag gblTemplate = new PainlessGridBag(templatePanel, PGHelper.getPGConfig(0), false);
     gblTemplate.row()
@@ -197,6 +232,7 @@ public class ConnectionPanel extends JPanel {
     this.connTypeTab.add(jdbcPanel, JDBC.getName());
     this.connTypeTab.add(httpPanel, HTTP.getName());
     this.connTypeTab.add(jmxPanel, JMX.getName());
+    this.connTypeTab.add(osPanel, OS.getName());
 
     PainlessGridBag gbl = new PainlessGridBag(this, PGHelper.getPGConfig(), false);
     gbl.row().cellXRemainder(connectionButtonPanel).fillX();
@@ -214,16 +250,25 @@ public class ConnectionPanel extends JPanel {
       connTypeTab.setEnabledTab(tabbedPane, true);
       connTypeTab.setEnabledTab(ConnectionTypeTabPane.HTTP, false);
       connTypeTab.setEnabledTab(ConnectionTypeTabPane.JMX, false);
+      connTypeTab.setEnabledTab(ConnectionTypeTabPane.OS, false);
     } else if (tabbedPane.equals(ConnectionTypeTabPane.HTTP)) {
       connTypeTab.setSelectedTab(tabbedPane);
       connTypeTab.setEnabledTab(tabbedPane, true);
       connTypeTab.setEnabledTab(ConnectionTypeTabPane.JDBC, false);
       connTypeTab.setEnabledTab(ConnectionTypeTabPane.JMX, false);
+      connTypeTab.setEnabledTab(ConnectionTypeTabPane.OS, false);
     } else if (tabbedPane.equals(ConnectionTypeTabPane.JMX)) {
       connTypeTab.setSelectedTab(tabbedPane);
       connTypeTab.setEnabledTab(tabbedPane, true);
       connTypeTab.setEnabledTab(ConnectionTypeTabPane.JDBC, false);
       connTypeTab.setEnabledTab(ConnectionTypeTabPane.HTTP, false);
+      connTypeTab.setEnabledTab(ConnectionTypeTabPane.OS, false);
+    } else if (tabbedPane.equals(ConnectionTypeTabPane.OS)) {
+      connTypeTab.setSelectedTab(tabbedPane);
+      connTypeTab.setEnabledTab(tabbedPane, true);
+      connTypeTab.setEnabledTab(ConnectionTypeTabPane.JDBC, false);
+      connTypeTab.setEnabledTab(ConnectionTypeTabPane.HTTP, false);
+      connTypeTab.setEnabledTab(ConnectionTypeTabPane.JMX, false);
     }
   }
 }

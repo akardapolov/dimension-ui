@@ -52,6 +52,7 @@ import ru.dimension.ui.helper.PGHelper;
 import ru.dimension.ui.helper.SwingTaskRunner;
 import ru.dimension.ui.laf.LaF;
 import ru.dimension.ui.model.info.TableInfo;
+import ru.dimension.ui.view.table.RowPickActions;
 import ru.dimension.ui.view.table.icon.ModelIconProviders;
 import ru.dimension.ui.view.table.row.Rows.ColumnRow;
 
@@ -372,6 +373,8 @@ public class PreviewView extends JPanel {
             .rowIconInColumn("name")
             .build()
     );
+
+    RowPickActions.install(tt, ColumnRow::isPick);
 
     JXTable table = tt.table();
     table.setShowVerticalLines(true);

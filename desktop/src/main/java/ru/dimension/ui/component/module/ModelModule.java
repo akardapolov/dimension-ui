@@ -1,6 +1,7 @@
 package ru.dimension.ui.component.module;
 
 import jakarta.inject.Inject;
+import java.util.List;
 import lombok.Getter;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.di.Assisted;
@@ -15,7 +16,11 @@ import ru.dimension.ui.component.module.model.ModelPresenter;
 import ru.dimension.ui.component.module.model.ModelView;
 import ru.dimension.ui.helper.event.EventRouteRegistry;
 import ru.dimension.ui.helper.event.EventUtils;
+import ru.dimension.ui.manager.ConfigurationManager;
 import ru.dimension.ui.manager.ProfileManager;
+import ru.dimension.ui.model.config.ModelNavigationMode;
+import ru.dimension.ui.model.config.UISettings;
+import ru.dimension.ui.router.event.EventDispatcher;
 import ru.dimension.ui.view.table.row.Rows.ProfileRow;
 import ru.dimension.ui.view.table.row.Rows.QueryRow;
 import ru.dimension.ui.view.table.row.Rows.TaskRow;
@@ -35,10 +40,12 @@ public class ModelModule {
   @Inject
   public ModelModule(@Assisted MessageBroker.Component component,
                      ProfileManager profileManager,
+                     ConfigurationManager configurationManager,
+                     EventDispatcher eventDispatcher,
                      EventBus eventBus) {
     model = new ModelModel(profileManager, eventBus);
-    view = new ModelView();
-    presenter = new ModelPresenter(component, model, view);
+    view = new ModelView(resolveNavigationMode(configurationManager, component));
+    presenter = new ModelPresenter(component, model, view, eventDispatcher);
 
     this.eventRegistry = EventRouteRegistry.forComponent(component, EventUtils::getComponent)
         .routeGlobal(ProfileAddEvent.class, this::fireProfileAdd)
@@ -50,6 +57,23 @@ public class ModelModule {
     setupSelectionListeners();
 
     presenter.initializeModel();
+  }
+
+  private static ModelNavigationMode resolveNavigationMode(ConfigurationManager configurationManager,
+                                                          MessageBroker.Component component) {
+    try {
+      List<UISettings> list = configurationManager.getConfigList(UISettings.class);
+      if (!list.isEmpty()) {
+        return switch (component) {
+          case WORKSPACE -> list.get(0).getWorkspaceModelNavigationMode();
+          case DASHBOARD -> list.get(0).getDashboardModelNavigationMode();
+          default -> ModelNavigationMode.TREE;
+        };
+      }
+    } catch (Exception e) {
+      log.warn("Failed to read UI settings, using default navigation mode", e);
+    }
+    return ModelNavigationMode.TREE;
   }
 
   private void setupSelectionListeners() {

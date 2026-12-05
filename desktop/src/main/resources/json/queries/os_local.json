@@ -1,0 +1,8 @@
+{
+  "text": "",
+  "description": "Local OS statistics: CPU, memory, swap, processes",
+  "gatherDataMode": "BY_CLIENT_OS",
+  "metricList": [],
+  "id": 1011,
+  "name": "OS local"
+}

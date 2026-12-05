@@ -167,6 +167,8 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
       openedTab = ConnectionTypeTabPane.HTTP;
     } else if (connectionPanel.getConnTypeTab().getSelectedIndex() == 2) {
       openedTab = ConnectionTypeTabPane.JMX;
+    } else if (connectionPanel.getConnTypeTab().getSelectedIndex() == 3) {
+      openedTab = ConnectionTypeTabPane.OS;
     }
   }
 
@@ -194,11 +196,13 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
     clearForm(ConnectionTypeTabPane.JDBC);
     clearForm(ConnectionTypeTabPane.HTTP);
     clearForm(ConnectionTypeTabPane.JMX);
+    clearForm(ConnectionTypeTabPane.OS);
 
     setEditModeForTab(openedTab, true);
     connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.JDBC, true);
     connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.HTTP, true);
     connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.JMX, true);
+    connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.OS, true);
 
     isPasswordChanged = true;
   }
@@ -247,6 +251,11 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
       connectionPanel.getJTextFieldJmxURL().setText(connection.getUrl());
       connectionPanel.getJTextFieldJmxUserName().setText(connection.getUserName());
       connectionPanel.getJTextFieldJmxPassword().setText("");
+    } else if (needTab.equals(ConnectionTypeTabPane.OS)) {
+      connectionPanel.getJTextFieldOsName().setText(connection.getName() + "_copy");
+      connectionPanel.getJTextFieldOsURL().setText(connection.getUrl());
+      connectionPanel.getJTextFieldOsUserName().setText(connection.getUserName());
+      connectionPanel.getJTextFieldOsPassword().setText("");
     } else {
       connectionPanel.getJTextFieldHttpName().setText(connection.getName() + "_copy");
       connectionPanel.getJTextFieldHttpURL().setText(connection.getUrl());
@@ -259,6 +268,9 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
     }
     if (ConnectionType.JMX.equals(type)) {
       return ConnectionTypeTabPane.JMX;
+    }
+    if (ConnectionType.OS.equals(type)) {
+      return ConnectionTypeTabPane.OS;
     }
     return ConnectionTypeTabPane.JDBC;
   }
@@ -291,7 +303,8 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
     profileManager.deleteConnection(connection.getId(), connection.getName());
     eventBus.publish(new ConnectionRemoveEvent(id));
 
-    if (ConnectionType.HTTP.equals(connection.getType()) || ConnectionType.JMX.equals(connection.getType())) {
+    if (ConnectionType.HTTP.equals(connection.getType()) || ConnectionType.JMX.equals(connection.getType())
+        || ConnectionType.OS.equals(connection.getType())) {
       deleteConnectionQuery(connection.getName());
     }
 
@@ -357,6 +370,8 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
         ? connectionPanel.getJTextFieldConnectionName().getText()
         : openedTab.equals(ConnectionTypeTabPane.JMX)
         ? connectionPanel.getJTextFieldJmxName().getText()
+        : openedTab.equals(ConnectionTypeTabPane.OS)
+        ? connectionPanel.getJTextFieldOsName().getText()
         : connectionPanel.getJTextFieldHttpName().getText();
 
     checkConnectionNameIsBusy(newId, name);
@@ -386,6 +401,26 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
       qi.setName(saveConnection.getName());
       qi.setGatherDataMode(GatherDataMode.BY_CLIENT_JMX);
       qi.setDbType(DBType.JMX);
+
+      TableInfo tableInfo = new TableInfo();
+      tableInfo.setTableName(qi.getName());
+
+      profileManager.addTable(tableInfo);
+      profileManager.addQuery(qi);
+      updateQueryCaseScrollToBottom();
+    } else if (openedTab.equals(ConnectionTypeTabPane.OS)) {
+      saveConnection.setName(connectionPanel.getJTextFieldOsName().getText());
+      saveConnection.setUrl(connectionPanel.getJTextFieldOsURL().getText().trim());
+      saveConnection.setUserName(connectionPanel.getJTextFieldOsUserName().getText());
+      saveConnection.setPassword(encryptDecrypt.encrypt(
+          String.valueOf(connectionPanel.getJTextFieldOsPassword().getPassword())));
+      saveConnection.setDbType(DBType.OS);
+
+      QueryInfo qi = new QueryInfo();
+      qi.setId(nextQueryId());
+      qi.setName(saveConnection.getName());
+      qi.setGatherDataMode(GatherDataMode.BY_CLIENT_OS);
+      qi.setDbType(DBType.OS);
 
       TableInfo tableInfo = new TableInfo();
       tableInfo.setTableName(qi.getName());
@@ -437,6 +472,8 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
         ? connectionPanel.getJTextFieldConnectionName().getText()
         : openedTab.equals(ConnectionTypeTabPane.JMX)
         ? connectionPanel.getJTextFieldJmxName().getText()
+        : openedTab.equals(ConnectionTypeTabPane.OS)
+        ? connectionPanel.getJTextFieldOsName().getText()
         : connectionPanel.getJTextFieldHttpName().getText();
 
     checkConnectionNameIsBusy(id, name);
@@ -471,6 +508,13 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
       edit.setPassword(encryptDecrypt.encrypt(
           String.valueOf(connectionPanel.getJTextFieldJmxPassword().getPassword())));
       edit.setDbType(DBType.JMX);
+    } else if (openedTab.equals(ConnectionTypeTabPane.OS)) {
+      edit.setName(connectionPanel.getJTextFieldOsName().getText());
+      edit.setUrl(connectionPanel.getJTextFieldOsURL().getText().trim());
+      edit.setUserName(connectionPanel.getJTextFieldOsUserName().getText());
+      edit.setPassword(encryptDecrypt.encrypt(
+          String.valueOf(connectionPanel.getJTextFieldOsPassword().getPassword())));
+      edit.setDbType(DBType.OS);
     } else {
       edit.setName(connectionPanel.getJTextFieldHttpName().getText());
       edit.setUrl(connectionPanel.getJTextFieldHttpURL().getText());
@@ -489,7 +533,8 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
       profileManager.addConnection(edit);
       eventBus.publish(new ConnectionAddEvent(edit.getId(), edit.getName(), edit.getType()));
 
-      if (openedTab.equals(ConnectionTypeTabPane.HTTP) || openedTab.equals(ConnectionTypeTabPane.JMX)) {
+      if (openedTab.equals(ConnectionTypeTabPane.HTTP) || openedTab.equals(ConnectionTypeTabPane.JMX)
+          || openedTab.equals(ConnectionTypeTabPane.OS)) {
         updateConnectionQuery(old.getName(), edit.getName());
       }
     } else {
@@ -551,6 +596,12 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
       connectionPanel.getJTextFieldJmxUserName().setText(info.getUserName());
       connectionPanel.getJTextFieldJmxPassword().setText(info.getPassword());
       connectionPanel.setSelectedTabFull(ConnectionTypeTabPane.JMX);
+    } else if (tab.equals(ConnectionTypeTabPane.OS)) {
+      connectionPanel.getJTextFieldOsName().setText(info.getName());
+      connectionPanel.getJTextFieldOsURL().setText(info.getUrl());
+      connectionPanel.getJTextFieldOsUserName().setText(info.getUserName());
+      connectionPanel.getJTextFieldOsPassword().setText(info.getPassword());
+      connectionPanel.setSelectedTabFull(ConnectionTypeTabPane.OS);
     } else {
       connectionPanel.getJTextFieldHttpName().setText(info.getName());
       connectionPanel.getJTextFieldHttpURL().setText(info.getUrl());
@@ -570,6 +621,9 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
     }
     if (openedTab.equals(ConnectionTypeTabPane.JMX)) {
       return !connectionPanel.getJTextFieldJmxName().getText().trim().isEmpty();
+    }
+    if (openedTab.equals(ConnectionTypeTabPane.OS)) {
+      return !connectionPanel.getJTextFieldOsName().getText().trim().isEmpty();
     }
     return !connectionPanel.getJTextFieldHttpName().getText().trim().isEmpty();
   }
@@ -655,6 +709,7 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
       connectionPanel.getConnTypeTab().setSelectedTab(ConnectionTypeTabPane.JDBC);
       connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.HTTP, !edit);
       connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.JMX, !edit);
+      connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.OS, !edit);
 
       connectionPanel.getJTextFieldConnectionName().setEditable(edit);
       connectionPanel.getJTextFieldConnectionUserName().setEditable(edit);
@@ -671,6 +726,7 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
       connectionPanel.getConnTypeTab().setSelectedTab(ConnectionTypeTabPane.JMX);
       connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.JDBC, !edit);
       connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.HTTP, !edit);
+      connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.OS, !edit);
 
       connectionPanel.getJTextFieldJmxName().setEditable(edit);
       connectionPanel.getJTextFieldJmxURL().setEditable(edit);
@@ -681,10 +737,26 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
       connectionPanel.getJarButton().setEnabled(false);
       connectionPanel.getMethodRadioButtonPanel().setButtonNotView();
       connectionPanel.getParseRadioButtonPanel().setButtonNotView();
+    } else if (tab.equals(ConnectionTypeTabPane.OS)) {
+      connectionPanel.getConnTypeTab().setSelectedTab(ConnectionTypeTabPane.OS);
+      connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.JDBC, !edit);
+      connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.HTTP, !edit);
+      connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.JMX, !edit);
+
+      connectionPanel.getJTextFieldOsName().setEditable(edit);
+      connectionPanel.getJTextFieldOsURL().setEditable(edit);
+      connectionPanel.getJTextFieldOsUserName().setEditable(edit);
+      connectionPanel.getJTextFieldOsPassword().setEditable(edit);
+
+      connectionPanel.getBtnLoadHttp().setEnabled(false);
+      connectionPanel.getJarButton().setEnabled(false);
+      connectionPanel.getMethodRadioButtonPanel().setButtonNotView();
+      connectionPanel.getParseRadioButtonPanel().setButtonNotView();
     } else {
       connectionPanel.getConnTypeTab().setSelectedTab(ConnectionTypeTabPane.HTTP);
       connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.JDBC, !edit);
       connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.JMX, !edit);
+      connectionPanel.getConnTypeTab().setEnabledTab(ConnectionTypeTabPane.OS, !edit);
 
       connectionPanel.getJTextFieldHttpName().setEditable(edit);
       connectionPanel.getJTextFieldHttpURL().setEditable(edit);
@@ -722,6 +794,13 @@ public final class ConnectionButtonPanelHandler implements ChangeListener {
       connectionPanel.getJTextFieldJmxUserName().setText("");
       connectionPanel.getJTextFieldJmxUserName().setPrompt(bundleDefault.getString("cUserName"));
       connectionPanel.getJTextFieldJmxPassword().setText("");
+    } else if (tab.equals(ConnectionTypeTabPane.OS)) {
+      connectionPanel.getJTextFieldOsName().setText("");
+      connectionPanel.getJTextFieldOsName().setPrompt(bundleDefault.getString("cName"));
+      connectionPanel.getJTextFieldOsURL().setText("");
+      connectionPanel.getJTextFieldOsUserName().setText("");
+      connectionPanel.getJTextFieldOsUserName().setPrompt(bundleDefault.getString("cUserName"));
+      connectionPanel.getJTextFieldOsPassword().setText("");
     } else {
       connectionPanel.getJTextFieldHttpName().setText("");
       connectionPanel.getJTextFieldHttpName().setPrompt(bundleDefault.getString("cName"));

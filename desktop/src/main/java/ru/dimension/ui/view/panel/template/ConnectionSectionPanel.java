@@ -28,22 +28,8 @@ import ru.dimension.ui.model.validation.ValidationSeverity;
 import ru.dimension.ui.view.panel.config.connection.MethodRadioButtonPanel;
 import ru.dimension.ui.view.panel.config.connection.ParseRadioButtonPanel;
 
-/**
- * Единая редактируемая панель подключения на замену трёх дублирующихся
- * TemplateConnPanel/TemplateHTTPConnPanel/TemplateJmxConnPanel.
- * Общие поля (Name, URL) показаны всегда, под ними — специфичные для типа
- * поля через CardLayout. Тип соединения фиксирован шаблоном и не меняется.
- */
 public class ConnectionSectionPanel extends JPanel {
 
-  /**
-   * Фиксированное количество колонок для текстовых полей подключения.
-   * Без явного setColumns(...) preferred-ширина JTextField/JPasswordField
-   * с columns == 0 вычисляется от ТЕКУЩЕГО ТЕКСТА поля. Для пустых полей
-   * (пароль всегда пустой, username иногда тоже) это приводило к схлопыванию
-   * компонента до нескольких пикселей. Явный setColumns(...) гарантирует
-   * стабильную ширину независимо от содержимого.
-   */
   private static final int TEXT_FIELD_COLUMNS = 20;
 
   private static final String PASSWORD_TOOLTIP =
@@ -59,8 +45,6 @@ public class ConnectionSectionPanel extends JPanel {
   private final JXTextField jdbcUser;
   private final JXTextField jdbcJar;
   private final JXTextField jdbcDriver;
-  /** ВАЖНО: раньше этого поля не было в принципе — Password для JDBC
-   *  нельзя было ни увидеть, ни изменить в форме редактирования шаблона. */
   private final JPasswordField jdbcPassword;
 
   private final MethodRadioButtonPanel methodRadioButtonPanel;
@@ -71,6 +55,12 @@ public class ConnectionSectionPanel extends JPanel {
 
   private final JRadioButton jmxRemote;
   private final JRadioButton jmxLocal;
+
+  private final JXTextField osUser;
+  private final JPasswordField osPassword;
+
+  private final JRadioButton osRemote;
+  private final JRadioButton osLocal;
 
   private ConnectionType currentType = ConnectionType.JDBC;
 
@@ -163,11 +153,37 @@ public class ConnectionSectionPanel extends JPanel {
     gblJmx.row().cellXYRemainder(new JLabel()).fillXY();
     gblJmx.done();
 
+    this.osUser = new JXTextField();
+    this.osUser.setPrompt("Username...");
+    this.osUser.setColumns(TEXT_FIELD_COLUMNS);
+    this.osUser.setBorder(border);
+
+    this.osPassword = new JPasswordField();
+    this.osPassword.setColumns(TEXT_FIELD_COLUMNS);
+    this.osPassword.setBorder(border);
+    this.osPassword.setToolTipText(PASSWORD_TOOLTIP);
+
+    this.osRemote = new JRadioButton("Remote (SSH)", true);
+    this.osLocal = new JRadioButton("Local machine", false);
+
+    ButtonGroup osModeGroup = new ButtonGroup();
+    osModeGroup.add(osRemote);
+    osModeGroup.add(osLocal);
+
+    JPanel osPanel = new JPanel();
+    PainlessGridBag gblOs = new PainlessGridBag(osPanel, PGHelper.getPGConfig(0), false);
+    gblOs.row().cell(new JLabel("Mode")).cell(osRemote).cell(osLocal).cellXRemainder(new JLabel()).fillX();
+    gblOs.row().cell(new JLabel("Username")).cellXRemainder(osUser).fillX();
+    gblOs.row().cell(new JLabel("Password")).cellXRemainder(osPassword).fillX();
+    gblOs.row().cellXYRemainder(new JLabel()).fillXY();
+    gblOs.done();
+
     this.cardLayout = new CardLayout();
     this.cardsPanel = new JPanel(cardLayout);
     cardsPanel.add(jdbcPanel, ConnectionType.JDBC.name());
     cardsPanel.add(httpPanel, ConnectionType.HTTP.name());
     cardsPanel.add(jmxPanel, ConnectionType.JMX.name());
+    cardsPanel.add(osPanel, ConnectionType.OS.name());
 
     add(new JXTitledSeparator("Connection"), BorderLayout.NORTH);
 
@@ -186,15 +202,19 @@ public class ConnectionSectionPanel extends JPanel {
     addPasswordDocListener(jdbcPassword, onChange);
     addDocListener(jmxUser, onChange);
     addPasswordDocListener(jmxPassword, onChange);
+    addDocListener(osUser, onChange);
+    addPasswordDocListener(osPassword, onChange);
 
-    ItemListener jmxModeListener = e -> {
+    ItemListener modeListener = e -> {
       if (e.getStateChange() == ItemEvent.SELECTED) {
         syncUrlEditable();
         onChange.run();
       }
     };
-    jmxRemote.addItemListener(jmxModeListener);
-    jmxLocal.addItemListener(jmxModeListener);
+    jmxRemote.addItemListener(modeListener);
+    jmxLocal.addItemListener(modeListener);
+    osRemote.addItemListener(modeListener);
+    osLocal.addItemListener(modeListener);
   }
 
   private void addDocListener(JXTextField field, Runnable onChange) {
@@ -213,7 +233,6 @@ public class ConnectionSectionPanel extends JPanel {
     });
   }
 
-  /** Загрузка из драфта (валидируемые поля) + источник (non-validated: method/parse/password/driver). */
   public void loadFrom(TemplateDraft draft, Connection source) {
     this.currentType = draft.getConnectionType() == null ? ConnectionType.JDBC : draft.getConnectionType();
     typeBadge.setText("[ " + currentType.getName() + " ]");
@@ -224,13 +243,15 @@ public class ConnectionSectionPanel extends JPanel {
     boolean jmxLocalSelected = currentType == ConnectionType.JMX && draft.isJmxLocalMode();
     jmxLocal.setSelected(jmxLocalSelected);
     jmxRemote.setSelected(!jmxLocalSelected);
+
+    boolean osLocalSelected = currentType == ConnectionType.OS && draft.isOsLocalMode();
+    osLocal.setSelected(osLocalSelected);
+    osRemote.setSelected(!osLocalSelected);
     syncUrlEditable();
 
     jdbcUser.setText(draft.getConnUserName());
     jdbcJar.setText(draft.getConnJar());
     jdbcDriver.setText(draft.getConnDriver());
-    // Пароль никогда не подставляем в текст (не расшифровываем существующий) —
-    // соображения безопасности. Пустое поле = "оставить текущий пароль как есть".
     jdbcPassword.setText("");
 
     if (source != null && currentType == ConnectionType.HTTP) {
@@ -241,6 +262,10 @@ public class ConnectionSectionPanel extends JPanel {
       jmxUser.setText(source.getUserName());
       jmxPassword.setText("");
     }
+    if (source != null && currentType == ConnectionType.OS) {
+      osUser.setText(source.getUserName());
+      osPassword.setText("");
+    }
 
     cardLayout.show(cardsPanel, currentType.name());
   }
@@ -248,25 +273,28 @@ public class ConnectionSectionPanel extends JPanel {
   public void applyTo(TemplateDraft draft) {
     draft.setConnName(connName.getText());
     boolean jmxLocalSelected = currentType == ConnectionType.JMX && jmxLocal.isSelected();
+    boolean osLocalSelected = currentType == ConnectionType.OS && osLocal.isSelected();
     draft.setJmxLocalMode(jmxLocalSelected);
-    draft.setConnUrl(jmxLocalSelected ? "" : connUrl.getText());
-    draft.setConnUserName(currentType == ConnectionType.JMX ? jmxUser.getText() : jdbcUser.getText());
+    draft.setOsLocalMode(osLocalSelected);
+    draft.setConnUrl(jmxLocalSelected || osLocalSelected ? "" : connUrl.getText());
+    draft.setConnUserName(currentType == ConnectionType.JMX ? jmxUser.getText()
+                               : currentType == ConnectionType.OS ? osUser.getText()
+                               : jdbcUser.getText());
     draft.setConnJar(jdbcJar.getText());
     draft.setConnDriver(jdbcDriver.getText());
   }
 
   private void syncUrlEditable() {
-    connUrl.setEditable(currentType != ConnectionType.JMX || !jmxLocal.isSelected());
+    boolean localMode = (currentType == ConnectionType.JMX && jmxLocal.isSelected())
+        || (currentType == ConnectionType.OS && osLocal.isSelected());
+    connUrl.setEditable(!localMode);
   }
 
-  /**
-   * Подсветка полей по результатам валидации. Подписей под полями больше нет —
-   * сообщение доступно через tooltip (FieldHighlighter) и сводится в общую
-   * строку состояния диалога. Цвет подсветки всегда жёлтый (WARNING).
-   */
   public void applyIssues(List<ValidationIssue> issues) {
     connName.setIssue(findIssue(issues, "conn.name"));
-    if (currentType == ConnectionType.JMX && jmxLocal.isSelected()) {
+    boolean localMode = (currentType == ConnectionType.JMX && jmxLocal.isSelected())
+        || (currentType == ConnectionType.OS && osLocal.isSelected());
+    if (localMode) {
       connUrl.setIssue(null);
     } else {
       connUrl.setIssue(findIssue(issues, "conn.url"));
@@ -300,7 +328,10 @@ public class ConnectionSectionPanel extends JPanel {
     return jmxPassword.getPassword();
   }
 
-  /** Новый метод — пароль для JDBC-подключения, введённый пользователем (может быть пустым). */
+  public char[] getOsPasswordChars() {
+    return osPassword.getPassword();
+  }
+
   public char[] getJdbcPasswordChars() {
     return jdbcPassword.getPassword();
   }

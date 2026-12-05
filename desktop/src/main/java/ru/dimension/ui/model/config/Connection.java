@@ -25,4 +25,8 @@ public class Connection extends ConfigEntity {
   public boolean isJmxLocalMode() {
     return type == ConnectionType.JMX && (url == null || url.isBlank());
   }
+
+  public boolean isOsLocalMode() {
+    return type == ConnectionType.OS && (url == null || url.isBlank());
+  }
 }

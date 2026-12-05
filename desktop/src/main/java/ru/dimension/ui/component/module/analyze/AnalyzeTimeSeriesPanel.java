@@ -63,6 +63,7 @@ import ru.dimension.ui.model.config.ChartUISettings;
 import ru.dimension.ui.model.config.UISettings;
 import ru.dimension.ui.model.data.CategoryTableXYDatasetRealTime;
 import ru.dimension.ui.model.table.JXTableCase;
+import ru.dimension.ui.view.table.RowPickActions;
 
 @Log4j2
 public abstract class AnalyzeTimeSeriesPanel extends JPanel implements IDetailPanel {
@@ -116,6 +117,8 @@ public abstract class AnalyzeTimeSeriesPanel extends JPanel implements IDetailPa
 
     this.sorter = new TableRowSorter<>(tableSeries.getDefaultTableModel());
     this.tableSeries.getJxTable().setRowSorter(sorter);
+
+    RowPickActions.install(tableSeries, SeriesNames.PICK.ordinal());
 
     this.columnSearch = new JTextField(15);
     this.columnSearch.setToolTipText("Search series...");

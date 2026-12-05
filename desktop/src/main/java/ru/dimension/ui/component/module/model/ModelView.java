@@ -3,12 +3,21 @@ package ru.dimension.ui.component.module.model;
 import static ru.dimension.ui.laf.LafColorGroup.CONFIG_PANEL;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import java.util.regex.PatternSyntaxException;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -16,6 +25,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.RowFilter;
@@ -36,6 +46,9 @@ import ru.dimension.tt.swing.TableUi;
 import ru.dimension.tt.swing.icon.RowIconProvider;
 import ru.dimension.tt.swingx.JXTableTables;
 import ru.dimension.ui.laf.LaF;
+import ru.dimension.ui.manager.ProfileManager;
+import ru.dimension.ui.model.config.ModelNavigationMode;
+import ru.dimension.ui.view.table.RowPickActions;
 import ru.dimension.ui.view.table.icon.ModelIconProviders;
 import ru.dimension.ui.view.table.row.Rows.ColumnRow;
 import ru.dimension.ui.view.table.row.Rows.MetricRow;
@@ -69,9 +82,20 @@ public class ModelView extends JPanel {
 
   private boolean ignoreToggleEvents = false;
 
+  private final ModelNavigationMode navigationMode;
+  private final ModelNavigationPanel navigationPanel;
+  private JTabbedPane tabbedPane;
+  private JSplitPane splitPane;
+  private int lastDividerLocation = -1;
+  private boolean navigating = false;
+  private Consumer<ModelNavigationPanel.Target> navigationProfileListener;
+  private Consumer<ModelNavigationPanel.Target> navigationManageListener;
+
   private final ExecutorService pickAllExecutor = Executors.newSingleThreadExecutor();
 
-  public ModelView() {
+  public ModelView(ModelNavigationMode navigationMode) {
+    this.navigationMode = navigationMode == null ? ModelNavigationMode.TREE : navigationMode;
+
     TTRegistry registry = TT.builder()
         .scanPackages("ru.dimension.ui.view.table.row")
         .build();
@@ -83,9 +107,9 @@ public class ModelView extends JPanel {
     this.queryTable = createBasicTableWithIcon(
         registry, QueryRow.class, ModelIconProviders.forQueryRow());
     this.columnTable = createCheckBoxTableWithIcon(
-        registry, ColumnRow.class, ModelIconProviders.forColumnRow());
+        registry, ColumnRow.class, ModelIconProviders.forColumnRow(), ColumnRow::isPick);
     this.metricTable = createCheckBoxTableWithIcon(
-        registry, MetricRow.class, ModelIconProviders.forMetricRow());
+        registry, MetricRow.class, ModelIconProviders.forMetricRow(), MetricRow::isPick);
 
     columnPickColumnIndex = columnTable.model().schema().modelIndexOf("pick");
     metricPickColumnIndex = metricTable.model().schema().modelIndexOf("pick");
@@ -93,7 +117,56 @@ public class ModelView extends JPanel {
     initColumnFiltering();
     initMetricFiltering();
 
+    if (this.navigationMode == ModelNavigationMode.TREE) {
+      this.navigationPanel = new ModelNavigationPanel(this::onNavigationChosen,
+                                                      this::applyNavigationMode);
+
+      queryTable.table().getSelectionModel().addListSelectionListener(e -> {
+        if (!e.getValueIsAdjusting() && !navigating) {
+          syncNavigationFromTables(false);
+        }
+      });
+    } else {
+      this.navigationPanel = null;
+    }
+
     setupLayout();
+
+    if (this.navigationPanel != null) {
+      setupDetailsNavigationSync();
+    }
+  }
+
+  private void setupDetailsNavigationSync() {
+    tabbedPane.addChangeListener(e -> scheduleNavigationSync());
+    addDetailsFocusSync(columnTable.table());
+    addDetailsFocusSync(metricTable.table());
+    addDetailsMouseSync(columnTable.table());
+    addDetailsMouseSync(metricTable.table());
+  }
+
+  private void scheduleNavigationSync() {
+    SwingUtilities.invokeLater(() -> syncNavigationFromTables(true));
+  }
+
+  private void addDetailsFocusSync(Component c) {
+    c.addFocusListener(new FocusAdapter() {
+      @Override
+      public void focusGained(FocusEvent e) {
+        if (!e.isTemporary()) {
+          scheduleNavigationSync();
+        }
+      }
+    });
+  }
+
+  private void addDetailsMouseSync(JXTable table) {
+    table.addMouseListener(new MouseAdapter() {
+      @Override
+      public void mousePressed(MouseEvent e) {
+        scheduleNavigationSync();
+      }
+    });
   }
 
   public TTTable<ProfileRow, JXTable> getProfileTable() { return profileTable; }
@@ -166,12 +239,6 @@ public class ModelView extends JPanel {
     metricPickAllCheckbox.setSelected(allPicked);
   }
 
-  public void selectFirstProfileRow() {
-    if (profileTable.model().getRowCount() > 0) {
-      profileTable.table().setRowSelectionInterval(0, 0);
-    }
-  }
-
   public void selectFirstTaskRow() {
     if (taskTable.model().getRowCount() > 0) {
       taskTable.table().setRowSelectionInterval(0, 0);
@@ -200,9 +267,102 @@ public class ModelView extends JPanel {
   }
 
   public void clearAllSelections() {
+    if (navigationPanel != null) {
+      navigationPanel.clearActivePath();
+    }
     profileTable.table().clearSelection();
     taskTable.setItems(Collections.emptyList());
     clearQueryAndDetailsTables();
+  }
+
+  public void reloadNavigation(ProfileManager profileManager) {
+    if (navigationPanel == null) return;
+    navigationPanel.reload(profileManager);
+  }
+
+  public void setNavigationProfileRunning(int profileId, boolean running) {
+    if (navigationPanel == null) return;
+    navigationPanel.setProfileRunning(profileId, running);
+  }
+
+  public void setNavigationActionListener(ModelNavigationPanel.NodeActionListener listener) {
+    if (navigationPanel == null) return;
+    navigationPanel.setNodeActionListener(listener);
+  }
+
+  public void setNavigationProfileListener(Consumer<ModelNavigationPanel.Target> listener) {
+    if (navigationPanel == null) return;
+    this.navigationProfileListener = listener;
+  }
+
+  public void setNavigationManageListener(Consumer<ModelNavigationPanel.Target> listener) {
+    this.navigationManageListener = listener;
+  }
+
+  private void onNavigationChosen(ModelNavigationPanel.Target t) {
+    if (t.kind() != ModelNavigationPanel.Kind.QUERY) {
+      if (t.kind() == ModelNavigationPanel.Kind.PROFILE && navigationProfileListener != null) {
+        navigationProfileListener.accept(t);
+      }
+      return;
+    }
+    navigating = true;
+    try {
+      selectRowById(profileTable, ProfileRow::getId, t.profileId());
+      selectRowById(taskTable, TaskRow::getId, t.taskId());
+      selectRowById(queryTable, QueryRow::getId, t.queryId());
+    } finally {
+      navigating = false;
+    }
+    syncNavigationFromTables(false);
+  }
+
+  private void syncNavigationFromTables(boolean reveal) {
+    int profileId = profileTable.selectedItem().map(ProfileRow::getId).orElse(-1);
+    int taskId = taskTable.selectedItem().map(TaskRow::getId).orElse(-1);
+    int queryId = queryTable.selectedItem().map(QueryRow::getId).orElse(-1);
+
+    navigationPanel.setActivePath(profileId, taskId, queryId, reveal);
+
+    if (navigationManageListener != null && profileId >= 0 && taskId >= 0 && queryId >= 0) {
+      navigationManageListener.accept(
+          new ModelNavigationPanel.Target(ModelNavigationPanel.Kind.QUERY, profileId, taskId, queryId));
+    }
+  }
+
+  private <T> void selectRowById(TTTable<T, JXTable> tt, ToIntFunction<T> idGetter, int id) {
+    List<T> items = tt.model().items();
+    for (int i = 0; i < items.size(); i++) {
+      if (idGetter.applyAsInt(items.get(i)) == id) {
+        int viewIdx = tt.table().convertRowIndexToView(i);
+        if (viewIdx >= 0) {
+          tt.table().setRowSelectionInterval(viewIdx, viewIdx);
+        }
+        return;
+      }
+    }
+  }
+
+  private void applyNavigationMode(boolean collapsed) {
+    if (splitPane.getParent() == this) {
+      lastDividerLocation = splitPane.getDividerLocation();
+    }
+    removeAll();
+    if (collapsed) {
+      add(navigationPanel, BorderLayout.NORTH);
+      add(tabbedPane, BorderLayout.CENTER);
+    } else {
+      splitPane.setTopComponent(navigationPanel);
+      splitPane.setBottomComponent(tabbedPane);
+      add(splitPane, BorderLayout.CENTER);
+      if (lastDividerLocation > 0) {
+        splitPane.setDividerLocation(lastDividerLocation);
+      } else {
+        splitPane.resetToPreferredSizes();
+      }
+    }
+    revalidate();
+    repaint();
   }
 
   public void clearQueryAndDetailsTables() {
@@ -395,7 +555,8 @@ public class ModelView extends JPanel {
   private <T> TTTable<T, JXTable> createCheckBoxTableWithIcon(
       TTRegistry registry,
       Class<T> type,
-      RowIconProvider<T> iconProvider) {
+      RowIconProvider<T> iconProvider,
+      Function<T, Boolean> pickGetter) {
 
     TTTable<T, JXTable> tt = JXTableTables.create(
         registry,
@@ -406,15 +567,12 @@ public class ModelView extends JPanel {
             .build()
     );
 
+    RowPickActions.install(tt, pickGetter);
+
     JXTable table = tt.table();
     configureCommon(tt);
     table.setEditable(true);
 
-    if (table.getColumnExt("Name") != null) {
-      table.getColumnExt("Name").setMinWidth(30);
-      table.getColumnExt("Name").setMaxWidth(40);
-      table.getColumnExt("Name").setEditable(false);
-    }
     return tt;
   }
 
@@ -488,6 +646,31 @@ public class ModelView extends JPanel {
   private void setupLayout() {
     LaF.setBackgroundConfigPanel(CONFIG_PANEL, this);
     this.setBorder(new EtchedBorder());
+
+    tabbedPane = buildDetailsTabs();
+
+    if (navigationMode == ModelNavigationMode.TREE) {
+      setupTreeLayout();
+    } else {
+      setupTablesLayout();
+    }
+  }
+
+  private void setupTreeLayout() {
+    setLayout(new BorderLayout());
+
+    tabbedPane.setMinimumSize(new Dimension(0, 100));
+    navigationPanel.setMinimumSize(new Dimension(0, 60));
+
+    splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT);
+    splitPane.setResizeWeight(0.3);
+    splitPane.setContinuousLayout(true);
+    splitPane.setBorder(null);
+
+    applyNavigationMode(navigationPanel.isCollapsed());
+  }
+
+  private void setupTablesLayout() {
     setLayout(new GridBagLayout());
     GridBagConstraints gbc = new GridBagConstraints();
     Dimension zeroSize = new Dimension(0, 0);
@@ -532,6 +715,14 @@ public class ModelView extends JPanel {
     querySP.setPreferredSize(zeroSize);
     add(querySP, gbc);
 
+    tabbedPane.setPreferredSize(zeroSize);
+    gbc.gridy = gridY++;
+    gbc.weighty = 0.55;
+    gbc.fill = GridBagConstraints.BOTH;
+    add(tabbedPane, gbc);
+  }
+
+  private JTabbedPane buildDetailsTabs() {
     JPanel columnsPanel = new JPanel(new BorderLayout());
 
     JPanel columnSearchRowPanel = new JPanel();
@@ -594,14 +785,9 @@ public class ModelView extends JPanel {
     metricsPanel.add(metricSearchRowPanel, BorderLayout.NORTH);
     metricsPanel.add(metricTable.scrollPane(), BorderLayout.CENTER);
 
-    JTabbedPane tabbedPane = new JTabbedPane();
-    tabbedPane.addTab("Columns", columnsPanel);
-    tabbedPane.addTab("Metrics", metricsPanel);
-    tabbedPane.setPreferredSize(zeroSize);
-
-    gbc.gridy = gridY++;
-    gbc.weighty = 0.55;
-    gbc.fill = GridBagConstraints.BOTH;
-    add(tabbedPane, gbc);
+    JTabbedPane tabs = new JTabbedPane();
+    tabs.addTab("Columns", columnsPanel);
+    tabs.addTab("Metrics", metricsPanel);
+    return tabs;
   }
 }

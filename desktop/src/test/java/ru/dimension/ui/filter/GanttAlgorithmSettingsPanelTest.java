@@ -46,7 +46,7 @@ public class GanttAlgorithmSettingsPanelTest {
   @Test
   public void testFilter_ExactCyrillicMatch() {
     ganttPopupPanel.filter("Емел");
-    verifyRowVisibility(sorter, 0, true);  // Should match "Емельяново"
+    verifyRowVisibility(sorter, 0, true);
     verifyRowVisibility(sorter, 1, false);
     verifyRowVisibility(sorter, 2, false);
   }
@@ -55,7 +55,7 @@ public class GanttAlgorithmSettingsPanelTest {
   public void testFilter_CaseInsensitiveCyrillic() {
     ganttPopupPanel.filter("мос");
     verifyRowVisibility(sorter, 0, false);
-    verifyRowVisibility(sorter, 1, true);  // Should match "Москва"
+    verifyRowVisibility(sorter, 1, true);
     verifyRowVisibility(sorter, 2, false);
   }
 

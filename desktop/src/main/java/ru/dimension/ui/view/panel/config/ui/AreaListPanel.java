@@ -10,6 +10,9 @@ import java.awt.BorderLayout;
 
 public class AreaListPanel extends JPanel {
 
+  public static final String AREA_CHART = "Chart";
+  public static final String AREA_NAVIGATION = "Model navigation";
+
   private final JList<String> areaList;
   private final DefaultListModel<String> listModel;
 
@@ -17,7 +20,8 @@ public class AreaListPanel extends JPanel {
     setLayout(new BorderLayout());
 
     listModel = new DefaultListModel<>();
-    listModel.addElement("Chart");
+    listModel.addElement(AREA_CHART);
+    listModel.addElement(AREA_NAVIGATION);
 
     areaList = new JList<>(listModel);
     areaList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);

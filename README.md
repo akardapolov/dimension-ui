@@ -63,6 +63,7 @@ Key Features of **Dimension UI**:
 | 6 | **Dashboard System**                     | Displaying metrics from multiple sources in a single interface. Quick access to metrics simplifies workflows when reviewing large volumes of analytical data                                                               |
 | 7 | **Built-in Reporting System**            | Generating PDF reports based on collected data for further analysis                                                                                                                                                        |
 | 8 | **JVM Monitoring via JMX**                | Built-in JMX collector for this application JVM (local mode) and remote JVMs: heap, non-heap, classloading and GC metrics without external agents                                                                         |
+| 9 | **OS Monitoring**                         | Built-in OS statistics collector for the local machine (OSHI, no external agents): CPU load per core, memory, swap usage and top processes by CPU and memory; remote collection over SSH is planned                         |
 
 [Return to Contents](#Contents)
 
@@ -142,18 +143,25 @@ To compile the application into an executable jar file, do the following:
     mvn -version
     git --version 
     ``` 
-2. The `Dimension-UI` application depends on `Dimension-DI` and `Dimension-DB`, which must be installed first:
+2. The `Dimension-UI` application depends on `Dimension-DI`, `Dimension-DB` and `Dimension-TT`, which must be installed first. Their versions must match the project revision (`${revision}`), otherwise the build will fail:
 
     ```shell
     git clone <Dimension-DI URL>
     cd dimension-di
-    mvn clean install
+    mvn clean install -Drevision=26.11.2
     ```
     ```shell
     git clone <Dimension-DB URL>
     cd dimension-db
-    mvn clean install
+    mvn clean install -Drevision=26.11.2
     ```
+    ```shell
+    git clone <Dimension-TT URL>
+    cd dimension-tt
+    mvn clean install -Drevision=26.11.2
+    ```
+
+> **Note:** The clone URLs are available on the project pages. Open the project page and copy the repository URL from the "Code" / "Clone" section.
 
 3. Download the source codes of the application to your local computer using Git:
 
@@ -171,6 +179,11 @@ To compile the application into an executable jar file, do the following:
 5. Execute the Maven command to build an executable jar file with tests running:
     ```shell
      mvn clean package
+    ```
+
+6. To build with an explicit version (override `${revision}` for this build):
+    ```shell
+    mvn clean install -Drevision=26.11.2
     ```
 
 The executable jar file with launch scripts for Windows/Linux will be in the `dimension-ui-<VERSION>.zip` archive at the relative path desktop/target
@@ -303,6 +316,7 @@ sequenceDiagram
 
 ##### Configuration Management
 - **Editing and Viewing**: The interface provides capabilities for viewing and editing profiles and tasks, simplifying the management of complex configurations.
+- **Pick Table Interaction**: In all pick tables, the row under the mouse pointer is highlighted with a hover color distinct from the selection color; clicking anywhere on a row toggles its **Pick** checkbox.
 - **Data Collection**: Users can easily set data collection parameters through intuitive forms, where they can select data sources and configure query parameters.
 - **Storage Settings**: The GUI allows configuring local data storage settings. The software enables selecting storage formats and compression options, optimizing disk space usage.
 - **Template System**: The GUI lets users quickly create profiles based on existing templates, reducing setup time and accelerating system onboarding.

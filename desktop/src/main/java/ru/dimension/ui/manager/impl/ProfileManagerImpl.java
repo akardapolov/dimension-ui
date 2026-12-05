@@ -224,7 +224,10 @@ public class ProfileManagerImpl implements ProfileManager, JdbcLoader {
     connection.setParseType(connectionInfo.getParseType());
 
     connectionInfo.setDbType(ConnectionType.JMX.equals(connection.getType())
-                                 ? DBType.JMX : getDBType(connection.getUrl()));
+                                 ? DBType.JMX
+                                 : ConnectionType.OS.equals(connection.getType())
+                                 ? DBType.OS
+                                 : getDBType(connection.getUrl()));
 
     configurationManager.updateConfig(connection, Connection.class);
     appCache.putConnectionInfo(connectionInfo);
@@ -401,7 +404,10 @@ public class ProfileManagerImpl implements ProfileManager, JdbcLoader {
           connectionInfo.setJar(connection.getJar());
           connectionInfo.setDriver(connection.getDriver());
           connectionInfo.setDbType(ConnectionType.JMX.equals(connection.getType())
-                                       ? DBType.JMX : getDBType(connection.getUrl()));
+                                       ? DBType.JMX
+                                       : ConnectionType.OS.equals(connection.getType())
+                                       ? DBType.OS
+                                       : getDBType(connection.getUrl()));
           connectionInfo.setType(connection.getType());
           connectionInfo.setHttpMethod(connection.getHttpMethod());
           connectionInfo.setParseType(connection.getParseType());
@@ -606,6 +612,13 @@ public class ProfileManagerImpl implements ProfileManager, JdbcLoader {
   public List<QueryInfo> getJmxOrphanQueryInfoList() {
     return getOrphanQueryInfoList().stream()
         .filter(q -> q.getGatherDataMode() == GatherDataMode.BY_CLIENT_JMX)
+        .toList();
+  }
+
+  @Override
+  public List<QueryInfo> getOsOrphanQueryInfoList() {
+    return getOrphanQueryInfoList().stream()
+        .filter(q -> q.getGatherDataMode() == GatherDataMode.BY_CLIENT_OS)
         .toList();
   }
 

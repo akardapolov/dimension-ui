@@ -12,13 +12,6 @@ import ru.dimension.ui.helper.FieldHighlighter;
 import ru.dimension.ui.model.validation.ValidationIssue;
 import ru.dimension.ui.model.validation.ValidationSeverity;
 
-/**
- * Текстовое поле с подсветкой валидации. Подпись об ошибке/предупреждении
- * НЕ выводится под полем (чтобы не "дёргать" высоту строки в
- * PainlessGridBag) — она доступна через tooltip поля и сводится в общую
- * строку состояния диалога. Подсветка всегда жёлтая (WARNING), независимо
- * от реальной severity issue — красный цвет не используется нигде.
- */
 public class ValidatedField extends JPanel {
 
   private static final int USER_PAUSE_DEBOUNCE_MS = 700;
@@ -33,9 +26,7 @@ public class ValidatedField extends JPanel {
   private Runnable onUserPause;
   private Consumer<String> onApplySuggestion;
 
-  /** true — поле реально менял пользователь руками, а не код (loadFrom/auto-apply). */
   private boolean userEdited = false;
-  /** подавляет onChange/userEdited при программной установке текста. */
   private boolean suppressEvents = false;
 
   public ValidatedField(String prompt) {
@@ -97,18 +88,12 @@ public class ValidatedField extends JPanel {
 
   public void setOnChange(Runnable onChange) { this.onChange = onChange; }
 
-  /** Срабатывает через debounce после того, как ПОЛЬЗОВАТЕЛЬ перестал печатать. */
   public void setOnUserPause(Runnable onUserPause) { this.onUserPause = onUserPause; }
 
   public void setOnApplySuggestion(Consumer<String> onApplySuggestion) {
     this.onApplySuggestion = onApplySuggestion;
   }
 
-  /**
-   * Программная установка значения (загрузка драфта, авто-дополнение при
-   * дубликате). НЕ считается правкой пользователя и не запускает повторную
-   * авто-проверку — иначе будет дёргаться туда-сюда.
-   */
   public void setTextSilently(String text) {
     suppressEvents = true;
     try {
@@ -119,7 +104,6 @@ public class ValidatedField extends JPanel {
     userEdited = false;
   }
 
-  /** Оставлено для обратной совместимости — ведёт себя как silent-установка. */
   public void setText(String text) {
     setTextSilently(text);
   }
@@ -131,16 +115,8 @@ public class ValidatedField extends JPanel {
 
   public boolean isUserEdited() { return userEdited; }
 
-  /** Сбросить флаг "тронуто пользователем" без изменения текста (после успешного сохранения). */
   public void clearUserEditedFlag() { userEdited = false; }
 
-  /**
-   * Применяет подсветку поля и запоминает suggestion (если есть) для кнопки
-   * быстрого применения. Текст сообщения уходит только в tooltip — отдельной
-   * подписи под полем больше нет. Цвет подсветки всегда "жёлтый"
-   * (ValidationSeverity.WARNING), вне зависимости от реальной severity —
-   * красный цвет нигде не используется.
-   */
   public void setIssue(ValidationIssue issue) {
     if (issue == null) {
       FieldHighlighter.clear(textField);

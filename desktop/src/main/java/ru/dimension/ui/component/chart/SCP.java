@@ -86,15 +86,10 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
     this.stackedChart.setLegendFontSize(config.getLegendFontSize());
     this.stackedChart.setSelectionWheelEnabled(config.isSelectionWheelEnabled());
 
-    ChartUISettings chartUISettings = loadChartUISettings();
-    if (chartUISettings != null) {
-      this.chartUISettings = chartUISettings;
-      this.stackedChart.setLegendFixedWidth(chartUISettings.getLegendFixedWidth());
-      this.stackedChart.setLegendFixedSize(chartUISettings.isLegendFixedSize());
-      this.stackedChart.applyAxisSettings(chartUISettings);
-    } else {
-      this.stackedChart.setLegendFixedSize(false);
-    }
+    this.chartUISettings = loadChartUISettings();
+    this.stackedChart.setLegendFixedWidth(this.chartUISettings.getLegendFixedWidth());
+    this.stackedChart.setLegendFixedSize(this.chartUISettings.isLegendFixedSize());
+    this.stackedChart.applyAxisSettings(this.chartUISettings);
 
     this.stackedChart.initialize();
 
@@ -104,13 +99,13 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
   private ChartUISettings loadChartUISettings() {
     try {
       List<UISettings> settingsList = ServiceLocator.get(ConfigurationManager.class).getConfigList(UISettings.class);
-      if (!settingsList.isEmpty()) {
+      if (!settingsList.isEmpty() && settingsList.get(0).getChartSettings() != null) {
         return settingsList.get(0).getChartSettings();
       }
     } catch (Exception e) {
-      log.warn("Could not load UI settings for chart legend", e);
+      log.warn("Could not load UI settings for chart, defaults will be used", e);
     }
-    return null;
+    return new ChartUISettings();
   }
 
   protected void createColor(ColorHelper colorHelper) {
@@ -261,20 +256,21 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
 
   public void setChartUISettings(ChartUISettings chartUISettings) {
     this.chartUISettings = chartUISettings;
-
-    if (this.stackedChart != null && chartUISettings != null) {
-      this.stackedChart.setLegendFixedWidth(chartUISettings.getLegendFixedWidth());
-      this.stackedChart.setLegendFixedSize(chartUISettings.isLegendFixedSize());
-      this.stackedChart.applyAxisSettings(chartUISettings);
-    }
+    applyChartUISettings();
   }
 
   public void refreshAxisSettings() {
-    ChartUISettings settings = loadChartUISettings();
-    if (settings != null && this.stackedChart != null) {
-      this.chartUISettings = settings;
-      this.stackedChart.applyAxisSettings(settings);
+    this.chartUISettings = loadChartUISettings();
+    applyChartUISettings();
+  }
+
+  private void applyChartUISettings() {
+    if (this.stackedChart == null || this.chartUISettings == null) {
+      return;
     }
+    this.stackedChart.setLegendFixedWidth(this.chartUISettings.getLegendFixedWidth());
+    this.stackedChart.setLegendFixedSize(this.chartUISettings.isLegendFixedSize());
+    this.stackedChart.applyAxisSettings(this.chartUISettings);
   }
 
   public void setLegendTitleVisible(boolean visible) {

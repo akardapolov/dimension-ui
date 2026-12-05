@@ -1,6 +1,7 @@
 package ru.dimension.ui.http;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -13,11 +14,10 @@ import lombok.extern.log4j.Log4j2;
 import org.junit.jupiter.api.Test;
 import ru.dimension.ui.collector.collect.prometheus.ExporterParser;
 import ru.dimension.ui.collector.collect.prometheus.MetricFamily;
+import ru.dimension.ui.collector.collect.prometheus.MetricType;
 
 @Log4j2
 public class PrometheusParserTest {
-  // TODO content from Spring Boot Actuator’s /prometheus Endpoint
-  // TODO https://www.callicoder.com/spring-boot-actuator-metrics-monitoring-dashboard-prometheus-grafana/
 
   @Test
   public void textToMetricFamilyTest() throws IOException {
@@ -39,6 +39,146 @@ public class PrometheusParserTest {
     Map<String, List<Entry<String, Double>>> metricFamilyMap = parser.textToMetricKeyValue(resp);
 
     metricFamilyMap.forEach((key, val) -> assertTrue(val.stream().anyMatch(f -> f.getKey().startsWith(key))));
+  }
+
+  @Test
+  public void metricValuesAndTypesTest() throws IOException {
+    String resp = getTestData("response", "spring_boot_prometheus.json");
+
+    ExporterParser parser = new ExporterParser();
+
+    Map<String, MetricFamily> map = parser.textToMetric(resp);
+
+    MetricFamily jetty = map.get("jetty_threads_idle");
+    assertEquals(MetricType.GAUGE, jetty.getMetricType());
+    assertEquals(1, jetty.getMetricList().size());
+    assertEquals(2.0, jetty.getMetricList().getFirst().getGauge().getValue(), 0.0);
+    assertEquals("The number of idle threads in the pool", jetty.getHelp());
+
+    MetricFamily counter = map.get("jvm_classes_unloaded_classes_total");
+    assertEquals(MetricType.COUNTER, counter.getMetricType());
+    assertEquals(0.0, counter.getMetricList().getFirst().getCounter().getValue(), 0.0);
+
+    MetricFamily summary = map.get("http_server_requests_seconds");
+    assertEquals(MetricType.SUMMARY, summary.getMetricType());
+    assertEquals(4, summary.getMetricList().size());
+
+    MetricFamily labeled = map.get("jvm_memory_committed_bytes");
+    assertEquals(6, labeled.getMetricList().size());
+    MetricFamily.Metric first = labeled.getMetricList().getFirst();
+    assertEquals("area", first.getLabelPair().getFirst().getName());
+    assertEquals("heap", first.getLabelPair().getFirst().getValue());
+    assertEquals("id", first.getLabelPair().get(1).getName());
+    assertEquals("G1 Survivor Space", first.getLabelPair().get(1).getValue());
+    assertEquals(4194304.0, first.getGauge().getValue(), 0.0);
+  }
+
+  @Test
+  public void samplesWithoutHeaderTest() {
+    String resp = String.join("\n",
+                              "plain_metric 5.0",
+                              "other_metric{a=\"1\",} 7.0");
+
+    ExporterParser parser = new ExporterParser();
+
+    Map<String, MetricFamily> map = parser.textToMetric(resp);
+
+    assertEquals(2, map.size());
+    assertEquals(MetricType.UNTYPED, map.get("plain_metric").getMetricType());
+    assertEquals(5.0, map.get("plain_metric").getMetricList().getFirst().getUntyped().getValue(), 0.0);
+    assertEquals(7.0, map.get("other_metric").getMetricList().getFirst().getUntyped().getValue(), 0.0);
+    assertEquals("a", map.get("other_metric").getMetricList().getFirst().getLabelPair().getFirst().getName());
+    assertEquals("1", map.get("other_metric").getMetricList().getFirst().getLabelPair().getFirst().getValue());
+  }
+
+  @Test
+  public void specialValuesAndTimestampTest() {
+    String resp = String.join("\n",
+                              "# TYPE nan_metric gauge",
+                              "nan_metric NaN",
+                              "# TYPE pos_inf_metric gauge",
+                              "pos_inf_metric +Inf",
+                              "# TYPE neg_inf_metric gauge",
+                              "neg_inf_metric -Inf",
+                              "# TYPE timestamped_metric gauge",
+                              "timestamped_metric 1.5 1700000000000");
+
+    ExporterParser parser = new ExporterParser();
+
+    Map<String, MetricFamily> map = parser.textToMetric(resp);
+
+    assertTrue(Double.isNaN(map.get("nan_metric").getMetricList().getFirst().getGauge().getValue()));
+    assertEquals(Double.POSITIVE_INFINITY, map.get("pos_inf_metric").getMetricList().getFirst().getGauge().getValue(), 0.0);
+    assertEquals(Double.NEGATIVE_INFINITY, map.get("neg_inf_metric").getMetricList().getFirst().getGauge().getValue(), 0.0);
+    assertEquals(1.5, map.get("timestamped_metric").getMetricList().getFirst().getGauge().getValue(), 0.0);
+  }
+
+  @Test
+  public void labelsWithCommaEqualsAndEscapesTest() {
+    String resp = String.join("\n",
+                              "# TYPE escaped gauge",
+                              "escaped{path=\"/a,b\",eq=\"x=y\",quoted=\"a\\\"b\",backslash=\"a\\\\b\",newline=\"a\\nb\",} 3.0");
+
+    ExporterParser parser = new ExporterParser();
+
+    Map<String, MetricFamily> map = parser.textToMetric(resp);
+
+    List<MetricFamily.Label> labels = map.get("escaped").getMetricList().getFirst().getLabelPair();
+    assertEquals(5, labels.size());
+    assertEquals("/a,b", labels.get(0).getValue());
+    assertEquals("x=y", labels.get(1).getValue());
+    assertEquals("a\"b", labels.get(2).getValue());
+    assertEquals("a\\b", labels.get(3).getValue());
+    assertEquals("a\nb", labels.get(4).getValue());
+  }
+
+  @Test
+  public void invalidSampleLineSkippedTest() {
+    String resp = String.join("\n",
+                              "# TYPE mixed gauge",
+                              "good_metric 1.0",
+                              "bad_metric not_a_number",
+                              "valueless_metric");
+
+    ExporterParser parser = new ExporterParser();
+
+    Map<String, MetricFamily> map = parser.textToMetric(resp);
+
+    assertEquals(1, map.size());
+    assertEquals(1, map.get("mixed").getMetricList().size());
+    assertEquals(1.0, map.get("mixed").getMetricList().getFirst().getGauge().getValue(), 0.0);
+  }
+
+  @Test
+  public void duplicateFamilyBlocksMergedTest() {
+    String resp = String.join("\n",
+                              "# TYPE m gauge",
+                              "m 1.0",
+                              "# TYPE m gauge",
+                              "m 2.0");
+
+    ExporterParser parser = new ExporterParser();
+
+    Map<String, MetricFamily> map = parser.textToMetric(resp);
+    Map<String, List<Entry<String, Double>>> kvMap = parser.textToMetricKeyValue(resp);
+
+    assertEquals(1, map.size());
+    assertEquals(2, map.get("m").getMetricList().size());
+    assertEquals(2, kvMap.get("m").size());
+  }
+
+  @Test
+  public void openMetricsNameWithColonTest() {
+    String resp = String.join("\n",
+                              "# TYPE target_info info",
+                              "target_info{env=\"prod\",} 1.0");
+
+    ExporterParser parser = new ExporterParser();
+
+    Map<String, MetricFamily> map = parser.textToMetric(resp);
+
+    assertFalse(map.isEmpty());
+    assertEquals(1, map.get("target_info").getMetricList().size());
   }
 
   private void assertEqualsMetricFamily(Map<String, MetricFamily> map) {

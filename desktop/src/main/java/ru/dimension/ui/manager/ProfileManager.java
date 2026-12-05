@@ -115,6 +115,8 @@ public interface ProfileManager {
 
   List<QueryInfo> getJmxOrphanQueryInfoList();
 
+  List<QueryInfo> getOsOrphanQueryInfoList();
+
   void updateCache();
 
   void loadDeltaLocalServerTime(ProfileTaskQueryKey profileTaskQueryKey);

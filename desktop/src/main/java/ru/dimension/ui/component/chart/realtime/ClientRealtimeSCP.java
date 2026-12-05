@@ -37,6 +37,7 @@ import ru.dimension.ui.model.column.ColumnNames;
 import ru.dimension.ui.model.function.GroupFunction;
 import ru.dimension.ui.model.view.SeriesType;
 import ru.dimension.ui.state.SqlQueryState;
+import ru.dimension.ui.view.table.RowPickActions;
 
 @Log4j2
 public class ClientRealtimeSCP extends RealtimeSCP {
@@ -206,6 +207,8 @@ public class ClientRealtimeSCP extends RealtimeSCP {
 
     seriesSorter = new TableRowSorter<>(seriesSelectable.getJxTable().getModel());
     seriesSelectable.getJxTable().setRowSorter(seriesSorter);
+
+    RowPickActions.install(seriesSelectable, checkBoxId);
   }
 
   protected void initializeWithSeriesTable() {

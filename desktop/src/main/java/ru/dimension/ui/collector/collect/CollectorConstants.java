@@ -8,6 +8,8 @@ public interface CollectorConstants {
 
   String PROTOCOL_JMX = "jmx";
 
+  String PROTOCOL_OS = "os";
+
   String DIGEST_AUTH = "Digest Auth";
 
   String PARSE_DEFAULT = "default";

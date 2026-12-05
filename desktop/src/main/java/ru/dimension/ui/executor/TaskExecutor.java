@@ -13,6 +13,7 @@ import ru.dimension.ui.collector.collect.AbstractCollect;
 import ru.dimension.ui.collector.collect.HttpCollect;
 import ru.dimension.ui.collector.collect.JdbcCollect;
 import ru.dimension.ui.collector.collect.JmxCollect;
+import ru.dimension.ui.collector.collect.OsCollect;
 import ru.dimension.ui.collector.http.HttpResponseFetcher;
 import ru.dimension.ui.manager.ConnectionPoolManager;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
@@ -88,6 +89,9 @@ public class TaskExecutor {
       } else if (GatherDataMode.BY_CLIENT_JMX.equals(queryInfo.getGatherDataMode())) {
         this.loader = new JmxCollect(profileTaskQueryKey, connectionInfo, encryptDecrypt,
                                      tableInfo, sqlQueryState, dStore);
+      } else if (GatherDataMode.BY_CLIENT_OS.equals(queryInfo.getGatherDataMode())) {
+        this.loader = new OsCollect(profileTaskQueryKey, connectionInfo, encryptDecrypt,
+                                    tableInfo, sqlQueryState, dStore);
       } else {
         throw new IllegalArgumentException("Unsupported gather data mode: " + queryInfo.getGatherDataMode());
       }
@@ -153,6 +157,9 @@ public class TaskExecutor {
     }
     if (loader instanceof JmxCollect jmxCollect) {
       jmxCollect.close();
+    }
+    if (loader instanceof OsCollect osCollect) {
+      osCollect.close();
     }
     connectionPoolManager.releaseTaskConnection(connectionId, profileTaskQueryKey);
   }

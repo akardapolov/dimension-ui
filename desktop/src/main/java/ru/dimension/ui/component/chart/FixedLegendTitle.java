@@ -13,6 +13,7 @@ import org.jfree.chart.block.RectangleConstraint;
 import org.jfree.chart.title.LegendTitle;
 import org.jfree.chart.ui.Size2D;
 import org.jfree.data.Range;
+import ru.dimension.ui.model.config.ChartUISettings;
 
 public class FixedLegendTitle extends LegendTitle {
 
@@ -27,7 +28,7 @@ public class FixedLegendTitle extends LegendTitle {
   private final NoWrapColumnArrangement columnArrangement;
 
   private volatile boolean fixedWidthEnabled = false;
-  private volatile double fixedItemWidth = 150;
+  private volatile double fixedItemWidth = new ChartUISettings().getLegendFixedWidth();
 
   private volatile Rectangle2D lastDrawnArea;
   private volatile double measuredItemHeight = -1.0;

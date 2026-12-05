@@ -48,6 +48,7 @@ import ru.dimension.ui.model.info.QueryInfo;
 import ru.dimension.ui.model.info.gui.ChartInfo;
 import ru.dimension.ui.model.view.SeriesType;
 import ru.dimension.ui.state.SqlQueryState;
+import ru.dimension.ui.view.table.RowPickActions;
 
 @Log4j2
 public class ServerRealtimeSCP extends RealtimeSCP {
@@ -192,6 +193,8 @@ public class ServerRealtimeSCP extends RealtimeSCP {
     // Initialize row sorter for search
     seriesSorter = new TableRowSorter<>(seriesSelectable.getJxTable().getModel());
     seriesSelectable.getJxTable().setRowSorter(seriesSorter);
+
+    RowPickActions.install(seriesSelectable, checkBoxId);
   }
 
   protected void setCustomFilter() {

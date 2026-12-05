@@ -56,6 +56,8 @@ import ru.dimension.ui.model.report.CProfileReport;
 import ru.dimension.ui.model.report.DesignReportData;
 import ru.dimension.ui.model.report.QueryReportData;
 import ru.dimension.ui.model.view.RangeHistory;
+import ru.dimension.ui.router.event.EventDispatcher;
+import ru.dimension.ui.router.listener.ProfileStartStopListener;
 import ru.dimension.ui.state.ChartKey;
 import ru.dimension.ui.state.UIState;
 import ru.dimension.ui.view.table.row.Rows.ColumnRow;
@@ -78,6 +80,7 @@ public class PlaygroundPresenter implements ActionListener, MessageAction {
   public PlaygroundPresenter(PlaygroundModel model,
                              PlaygroundView view,
                              EventBus eventBus,
+                             EventDispatcher eventDispatcher,
                              MetricColumnPanelFactory metricColumnPanelFactory) {
     this.model = model;
     this.view = view;
@@ -91,6 +94,18 @@ public class PlaygroundPresenter implements ActionListener, MessageAction {
         .route(SaveCommentEvent.class,       this::handleNeedSaveComment)
         .route(SaveGroupFunctionEvent.class, this::handleNeedSaveGroupFunction)
         .register(eventBus);
+
+    eventDispatcher.addProfileStartStopListener(new ProfileStartStopListener() {
+      @Override
+      public void fireOnStartOnWorkspaceProfileView(int profileId) {
+        SwingUtilities.invokeLater(() -> view.setProfileRunning(profileId, true));
+      }
+
+      @Override
+      public void fireOnStopOnWorkspaceProfileView(int profileId) {
+        SwingUtilities.invokeLater(() -> view.setProfileRunning(profileId, false));
+      }
+    });
 
     setupEventHandlers();
 

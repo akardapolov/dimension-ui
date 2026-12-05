@@ -11,6 +11,7 @@ import ru.dimension.ui.component.broker.MessageBroker.Action;
 import ru.dimension.ui.component.broker.MessageBroker.Component;
 import ru.dimension.ui.component.broker.MessageBroker.Module;
 import ru.dimension.ui.manager.ConfigurationManager;
+import ru.dimension.ui.model.config.ModelNavigationMode;
 import ru.dimension.ui.model.config.UISettings;
 
 @Log4j2
@@ -43,7 +44,8 @@ public class UISettingsPresenter {
       }
     });
 
-    view.getChartSettingsPanel().addChangeListener(e -> saveSettings());
+    view.getChartSettingsPanel().addChangeListener(e -> saveSettings(true));
+    view.getNavigationSettingsPanel().addChangeListener(e -> saveSettings(false));
   }
   private void loadSettings() {
     try {
@@ -65,12 +67,15 @@ public class UISettingsPresenter {
       view.getChartSettingsPanel().setValueAbbreviation(settings.getChartSettings().isValueAbbreviation());
       view.getChartSettingsPanel().setValueAxisFixedSize(settings.getChartSettings().isValueAxisFixedSize());
       view.getChartSettingsPanel().setValueAxisFixedWidth(settings.getChartSettings().getValueAxisFixedWidth());
+      view.getNavigationSettingsPanel().setSelectedMode(Component.WORKSPACE, settings.getWorkspaceModelNavigationMode());
+      view.getNavigationSettingsPanel().setSelectedMode(Component.DASHBOARD, settings.getDashboardModelNavigationMode());
+      view.getNavigationSettingsPanel().setSelectedMode(Component.PLAYGROUND, settings.getPlaygroundModelNavigationMode());
     } catch (Exception e) {
       log.error("Failed to load UI settings", e);
     }
   }
 
-  private void saveSettings() {
+  private void saveSettings(boolean notifyCharts) {
     try {
       UISettings settings = model.getSettings();
       settings.getChartSettings().setHideBuiltInLegend(view.getChartSettingsPanel().isHideBuiltInLegend());
@@ -88,6 +93,12 @@ public class UISettingsPresenter {
       settings.getChartSettings().setValueAxisFixedSize(view.getChartSettingsPanel().isValueAxisFixedSize());
       settings.getChartSettings().setValueAxisFixedWidth(view.getChartSettingsPanel().getValueAxisFixedWidth());
 
+      ModelNavigationMode workspaceMode = view.getNavigationSettingsPanel().getSelectedMode(Component.WORKSPACE);
+      settings.setWorkspaceModelNavigationMode(workspaceMode);
+      settings.setDashboardModelNavigationMode(view.getNavigationSettingsPanel().getSelectedMode(Component.DASHBOARD));
+      settings.setPlaygroundModelNavigationMode(view.getNavigationSettingsPanel().getSelectedMode(Component.PLAYGROUND));
+      settings.setModelNavigationMode(workspaceMode);
+
       List<UISettings> existing = configurationManager.getConfigList(UISettings.class);
       if (existing.isEmpty()) {
         configurationManager.addConfig(settings, UISettings.class);
@@ -95,7 +106,9 @@ public class UISettingsPresenter {
         configurationManager.updateConfig(settings, UISettings.class);
       }
 
-      notifyChartUISettingsChanged();
+      if (notifyCharts) {
+        notifyChartUISettingsChanged();
+      }
 
       log.info("UI settings saved");
     } catch (Exception e) {

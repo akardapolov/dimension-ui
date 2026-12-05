@@ -18,12 +18,12 @@
     <packaging>pom</packaging>
 
     <properties>
-        <revision>26.11.2</revision>
+        <revision>26.12.1</revision>
         <junit.version>5.13.4</junit.version>
         <junit.platform.version>1.13.4</junit.platform.version>
         <maven.compiler.plugin.version>3.16.0</maven.compiler.plugin.version>
         <java.version>25</java.version>
-        <lombok-version>1.18.42</lombok-version>
+        <lombok-version>1.18.48</lombok-version>
     </properties>
 
     <dependencyManagement>

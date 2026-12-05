@@ -39,7 +39,7 @@ public class HttpServerLocalCacheTest extends HandlerMock {
   @Test
   public void timeTest() {
     long currentTime = System.currentTimeMillis();
-    List<TimeRange> ranges = RangeUtils.calculateRanges(currentTime, 5); // 5-минутный диапазон
+    List<TimeRange> ranges = RangeUtils.calculateRanges(currentTime, 5);
 
     int i = 0;
     for (TimeRange range : ranges) {

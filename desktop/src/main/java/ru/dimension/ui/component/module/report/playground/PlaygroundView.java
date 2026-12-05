@@ -4,6 +4,7 @@ import static ru.dimension.ui.helper.ProgressBarHelper.createProgressBar;
 import static ru.dimension.ui.laf.LafColorGroup.CONFIG_PANEL;
 import static ru.dimension.ui.laf.LafColorGroup.REPORT;
 
+import java.awt.BorderLayout;
 import java.beans.PropertyChangeListener;
 import java.text.SimpleDateFormat;
 import java.util.Collections;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
+import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -43,6 +45,7 @@ import ru.dimension.tt.swing.TTTable;
 import ru.dimension.tt.swing.TableUi;
 import ru.dimension.tt.swingx.JXTableTables;
 import ru.dimension.ui.component.module.chart.ReportChartModule;
+import ru.dimension.ui.component.module.model.ModelNavigationPanel;
 import ru.dimension.ui.component.panel.CollapseCardPanel;
 import ru.dimension.ui.exception.NotFoundException;
 import ru.dimension.ui.helper.DateHelper;
@@ -54,12 +57,14 @@ import ru.dimension.ui.laf.LaF;
 import ru.dimension.ui.laf.LafColorGroup;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.chart.ChartRange;
+import ru.dimension.ui.model.config.ModelNavigationMode;
 import ru.dimension.ui.model.config.Profile;
 import ru.dimension.ui.model.info.QueryInfo;
 import ru.dimension.ui.model.info.TaskInfo;
 import ru.dimension.ui.model.view.RangeHistory;
 import ru.dimension.ui.state.UIState;
 import ru.dimension.ui.view.panel.DateTimePicker;
+import ru.dimension.ui.view.table.RowPickActions;
 import ru.dimension.ui.view.table.icon.ModelIconProviders;
 import ru.dimension.ui.view.table.row.Rows.PickableQueryRow;
 import ru.dimension.ui.view.table.row.Rows.ProfileRow;
@@ -74,6 +79,13 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
   private final JSplitPane mainSplitPane;
   private final JSplitPane modelSplitPane;
   private final JSplitPane configChartsSplitPane;
+
+  private final ModelNavigationMode navigationMode;
+  private ModelNavigationPanel navigationPanel;
+  private JPanel modelWrapper;
+  private JPanel treeModelPane;
+  private int lastModelDividerLocation = -1;
+  private boolean navigating = false;
 
   private final TTRegistry registry;
   private final TTTable<ProfileRow, JXTable> profileTable;
@@ -109,8 +121,9 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
 
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
-  public PlaygroundView(PlaygroundModel model) {
+  public PlaygroundView(PlaygroundModel model, ModelNavigationMode navigationMode) {
     this.model = model;
+    this.navigationMode = navigationMode == null ? ModelNavigationMode.TREE : navigationMode;
 
     this.registry = TT.builder()
         .scanPackages("ru.dimension.ui.view.table.row")
@@ -125,6 +138,27 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
     this.queryTable = createQueryTable();
 
     setupQueryTableListener();
+
+    if (this.navigationMode == ModelNavigationMode.TREE) {
+      this.navigationPanel = new ModelNavigationPanel(this::onNavigationChosen,
+                                                      this::applyNavigationMode);
+      this.navigationPanel.setNodePickListener(new ModelNavigationPanel.NodePickListener() {
+        @Override
+        public boolean isPicked(ModelNavigationPanel.Target target) {
+          ProfileTaskQueryKey key = new ProfileTaskQueryKey(
+              target.profileId(), target.taskId(), target.queryId());
+          return PlaygroundView.this.model.getMapReportData().containsKey(key);
+        }
+
+        @Override
+        public void setPicked(ModelNavigationPanel.Target target, boolean picked) {
+          selectRowById(profileTable, ProfileRow::getId, target.profileId());
+          selectRowById(taskTable, TaskRow::getId, target.taskId());
+          selectRowById(queryTable, PickableQueryRow::getId, target.queryId());
+          setQueryPick(target.queryId(), picked);
+        }
+      }, "Add to report", "Remove from report");
+    }
 
     this.collapseCard = createCollapseCheckBox();
     this.lblFrom = new JLabel("From");
@@ -204,6 +238,8 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
             .rowIconInColumn("name")
             .build()
     );
+
+    RowPickActions.install(tt, PickableQueryRow::isPick);
 
     JXTable table = tt.table();
     table.setShowVerticalLines(true);
@@ -390,11 +426,106 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
 
   private void setupLayout() {
     fillModel();
-    modelSplitPane.setTopComponent(createModelPane());
-    modelSplitPane.setBottomComponent(cardScrollPane);
-    mainSplitPane.setLeftComponent(modelSplitPane);
+    if (navigationMode == ModelNavigationMode.TREE) {
+      treeModelPane = createTreeModelPane();
+      modelWrapper = new JPanel(new BorderLayout());
+      mainSplitPane.setLeftComponent(modelWrapper);
+      applyNavigationMode(navigationPanel.isCollapsed());
+      navigationPanel.reload(model.getProfileManager());
+      syncNavigationFromTables(true);
+    } else {
+      modelSplitPane.setTopComponent(createModelPane());
+      modelSplitPane.setBottomComponent(cardScrollPane);
+      mainSplitPane.setLeftComponent(modelSplitPane);
+    }
     mainSplitPane.setRightComponent(createConfigChartsPanel());
     addMainSplitPaneToThis();
+  }
+
+  private void applyNavigationMode(boolean collapsed) {
+    if (modelWrapper == null) return;
+    if (modelSplitPane.getParent() == modelWrapper) {
+      lastModelDividerLocation = modelSplitPane.getDividerLocation();
+    }
+    modelWrapper.removeAll();
+    if (collapsed) {
+      modelWrapper.add(navigationPanel, BorderLayout.NORTH);
+      modelWrapper.add(cardScrollPane, BorderLayout.CENTER);
+    } else {
+      modelSplitPane.setTopComponent(treeModelPane);
+      modelSplitPane.setBottomComponent(cardScrollPane);
+      modelWrapper.add(modelSplitPane, BorderLayout.CENTER);
+      if (lastModelDividerLocation > 0) {
+        modelSplitPane.setDividerLocation(lastModelDividerLocation);
+      }
+    }
+    modelWrapper.revalidate();
+    modelWrapper.repaint();
+  }
+
+  private JPanel createTreeModelPane() {
+    JPanel pane = new JPanel(new BorderLayout());
+    LaF.setBackgroundConfigPanel(CONFIG_PANEL, pane);
+    pane.setBorder(new EtchedBorder());
+    pane.add(navigationPanel, BorderLayout.NORTH);
+
+    JPanel queryPanel = new JPanel(new BorderLayout());
+    queryPanel.add(new JXTitledSeparator("Query"), BorderLayout.NORTH);
+    queryPanel.add(queryTable.scrollPane(), BorderLayout.CENTER);
+    pane.add(queryPanel, BorderLayout.CENTER);
+    return pane;
+  }
+
+  private void onNavigationChosen(ModelNavigationPanel.Target t) {
+    navigating = true;
+    try {
+      selectRowById(profileTable, ProfileRow::getId, t.profileId());
+      if (t.kind() == ModelNavigationPanel.Kind.TASK
+          || t.kind() == ModelNavigationPanel.Kind.QUERY) {
+        selectRowById(taskTable, TaskRow::getId, t.taskId());
+      }
+      if (t.kind() == ModelNavigationPanel.Kind.QUERY) {
+        selectRowById(queryTable, PickableQueryRow::getId, t.queryId());
+      }
+    } finally {
+      navigating = false;
+    }
+    if (t.kind() == ModelNavigationPanel.Kind.QUERY) {
+      syncNavigationFromTables(false);
+    }
+  }
+
+  private void syncNavigationFromTables(boolean reveal) {
+    if (navigationPanel == null) return;
+    navigationPanel.setActivePath(
+        profileTable.selectedItem().map(ProfileRow::getId).orElse(-1),
+        taskTable.selectedItem().map(TaskRow::getId).orElse(-1),
+        queryTable.selectedItem().map(PickableQueryRow::getId).orElse(-1),
+        reveal);
+  }
+
+  private <T> void selectRowById(TTTable<T, JXTable> tt, ToIntFunction<T> idGetter, int id) {
+    List<T> items = tt.model().items();
+    for (int i = 0; i < items.size(); i++) {
+      if (idGetter.applyAsInt(items.get(i)) == id) {
+        int viewIdx = tt.table().convertRowIndexToView(i);
+        if (viewIdx >= 0) {
+          tt.table().setRowSelectionInterval(viewIdx, viewIdx);
+        }
+        return;
+      }
+    }
+  }
+
+  private void setQueryPick(int queryId, boolean selected) {
+    if (queryPickColumnIndex < 0) return;
+    for (int i = 0; i < queryTable.model().getRowCount(); i++) {
+      PickableQueryRow row = queryTable.model().itemAt(i);
+      if (row != null && row.getId() == queryId) {
+        queryTable.model().setValueAt(selected, i, queryPickColumnIndex);
+        break;
+      }
+    }
   }
 
   private JPanel createModelPane() {
@@ -560,7 +691,14 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
       handleProfileSelection();
     } else if (e.getSource() == taskTable.table().getSelectionModel()) {
       handleTaskSelection();
+    } else if (navigationPanel != null && !navigating) {
+      syncNavigationFromTables(false);
     }
+  }
+
+  public void setProfileRunning(int profileId, boolean running) {
+    if (navigationPanel == null) return;
+    navigationPanel.setProfileRunning(profileId, running);
   }
 
   public void updateButtonStates() {

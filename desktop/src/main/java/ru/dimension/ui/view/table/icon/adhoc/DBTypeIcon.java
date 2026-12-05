@@ -11,6 +11,7 @@ import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
 import javax.swing.Icon;
 import ru.dimension.ui.model.db.DBType;
 
@@ -30,6 +31,7 @@ public class DBTypeIcon implements Icon {
   private static final Color SQLITE_COLOR = new Color(0x003B57);
   private static final Color HTTP_COLOR = new Color(0x4CAF50);
   private static final Color JMX_COLOR = new Color(0x8E24AA);
+  private static final Color OS_COLOR = new Color(0x0288D1);
   private static final Color UNKNOWN_COLOR = Color.GRAY;
 
   private static final Font ICON_FONT = new Font("SansSerif", Font.BOLD, 9);
@@ -52,6 +54,7 @@ public class DBTypeIcon implements Icon {
       case SQLITE -> SQLITE_COLOR;
       case HTTP -> HTTP_COLOR;
       case JMX -> JMX_COLOR;
+      case OS -> OS_COLOR;
       case UNKNOWN -> UNKNOWN_COLOR;
     };
   }
@@ -83,6 +86,7 @@ public class DBTypeIcon implements Icon {
       case SQLITE -> drawSQLite(g2, x, y);
       case HTTP -> drawHTTP(g2, x, y);
       case JMX -> drawJMX(g2, x, y);
+      case OS -> drawOS(g2, x, y);
       case UNKNOWN -> drawUnknown(g2, x, y);
     }
 
@@ -223,6 +227,22 @@ public class DBTypeIcon implements Icon {
     g2.draw(new Line2D.Double(x + 3, y + 4, x + 3, y + 10));
     g2.draw(new Line2D.Double(x + 11, y + 4, x + 11, y + 10));
     g2.draw(new Arc2D.Double(x + 3, y + 7, SIZE - 6, 6, 180, 180, Arc2D.OPEN));
+  }
+
+  private void drawOS(Graphics2D g2, int x, int y) {
+    g2.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    g2.draw(new RoundRectangle2D.Double(x + 1, y + 2, SIZE - 2, SIZE - 6, 3, 3));
+    g2.draw(new Line2D.Double(x + 4, y + SIZE - 1, x + SIZE - 4, y + SIZE - 1));
+    g2.draw(new Line2D.Double(x + 7, y + SIZE - 4, x + 7, y + SIZE - 1));
+    g2.setStroke(new BasicStroke(0.9f));
+    Path2D pulse = new Path2D.Double();
+    pulse.moveTo(x + 3, y + 7);
+    pulse.lineTo(x + 5, y + 7);
+    pulse.lineTo(x + 6, y + 5);
+    pulse.lineTo(x + 8, y + 9);
+    pulse.lineTo(x + 9, y + 7);
+    pulse.lineTo(x + 11, y + 7);
+    g2.draw(pulse);
   }
 
   @Override

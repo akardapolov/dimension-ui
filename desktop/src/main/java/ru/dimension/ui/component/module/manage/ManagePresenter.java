@@ -3,6 +3,7 @@ package ru.dimension.ui.component.module.manage;
 import static ru.dimension.ui.model.sql.GatherDataMode.BY_CLIENT_HTTP;
 import static ru.dimension.ui.model.sql.GatherDataMode.BY_CLIENT_JDBC;
 import static ru.dimension.ui.model.sql.GatherDataMode.BY_CLIENT_JMX;
+import static ru.dimension.ui.model.sql.GatherDataMode.BY_CLIENT_OS;
 import static ru.dimension.ui.model.sql.GatherDataMode.BY_SERVER_JDBC;
 
 import jakarta.inject.Inject;
@@ -154,8 +155,12 @@ public class ManagePresenter implements ActionListener, MessageAction {
     JButton button = (JButton) e.getSource();
     String actionName = button.getActionCommand();
 
-    ProfileTaskQueryKey capturedKey = this.key;
+    submitAction(actionName, this.key);
 
+    log.info("Button {} has fired..", actionName);
+  }
+
+  private void submitAction(String actionName, ProfileTaskQueryKey capturedKey) {
     executorService.submit(() -> {
       eventDispatcher.fireProgressbarVisible(ProgressbarState.SHOW);
       try {
@@ -178,8 +183,6 @@ public class ManagePresenter implements ActionListener, MessageAction {
         eventDispatcher.fireProgressbarVisible(ProgressbarState.HIDE);
       }
     });
-
-    log.info("Button {} has fired..", actionName);
   }
 
   private void actionPerformed(String actionName, ProfileTaskQueryKey key) {
@@ -228,6 +231,15 @@ public class ManagePresenter implements ActionListener, MessageAction {
                   sqlQueryState.initializeLastTimestamp(profileTaskQueryKey, lastTimestampLocalDb);
                 } else if (BY_CLIENT_JMX.equals(queryInfo.getGatherDataMode())) {
                   collector.fillMetadataJmx(connectionInfo, queryInfo, tableInfo);
+
+                  long lastTimestampLocalDb = dStore.getLast(tableInfo.getTableName(), Long.MIN_VALUE, Long.MIN_VALUE);
+
+                  if (lastTimestampLocalDb == 0) {
+                    lastTimestampLocalDb = System.currentTimeMillis();
+                  }
+                  sqlQueryState.initializeLastTimestamp(profileTaskQueryKey, lastTimestampLocalDb);
+                } else if (BY_CLIENT_OS.equals(queryInfo.getGatherDataMode())) {
+                  collector.fillMetadataOs(connectionInfo, queryInfo, tableInfo);
 
                   long lastTimestampLocalDb = dStore.getLast(tableInfo.getTableName(), Long.MIN_VALUE, Long.MIN_VALUE);
 
@@ -403,6 +415,19 @@ public class ManagePresenter implements ActionListener, MessageAction {
             view.getProfileActionPanel().setButtonState(profileInfo.getName(), profileInfo.getStatus());
           }
         });
+      }
+      case START_PROFILE, STOP_PROFILE, PREVIEW_PROFILE -> {
+        ProfileTaskQueryKey actionKey = message.parameters().get("key");
+        if (actionKey == null) {
+          log.warn("No key in message for action {}", message.action());
+          return;
+        }
+        String actionName = switch (message.action()) {
+          case START_PROFILE -> ActionName.START.name();
+          case STOP_PROFILE -> ActionName.STOP.name();
+          default -> ActionName.PREVIEW.name();
+        };
+        submitAction(actionName, actionKey);
       }
     }
   }

@@ -1,0 +1,10 @@
+{
+  "description": "OS statistics of this machine",
+  "pullTimeout": 5,
+  "connectionId": 1011,
+  "queryList": [
+    1011
+  ],
+  "id": 1011,
+  "name": "OS local task"
+}

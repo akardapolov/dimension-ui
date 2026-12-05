@@ -116,6 +116,7 @@ public class TemplateCatalogPanel extends JPanel {
     grouped.put(ConnectionType.JDBC, new ArrayList<>());
     grouped.put(ConnectionType.HTTP, new ArrayList<>());
     grouped.put(ConnectionType.JMX, new ArrayList<>());
+    grouped.put(ConnectionType.OS, new ArrayList<>());
 
     for (Task task : allTasks) {
       Connection connection = connectionById.get(task.getConnectionId());
@@ -174,6 +175,7 @@ public class TemplateCatalogPanel extends JPanel {
         case JDBC -> "\uD83D\uDDC4";
         case HTTP -> "\uD83C\uDF10";
         case JMX -> "\uD83E\uDDE9";
+        case OS -> "\uD83D\uDCBB";
       };
     }
   }

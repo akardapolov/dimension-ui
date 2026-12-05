@@ -48,6 +48,7 @@ import ru.dimension.ui.model.function.TimeRangeFunction;
 import ru.dimension.ui.model.sql.GatherDataMode;
 import ru.dimension.ui.model.table.JXTableCase;
 import ru.dimension.ui.model.view.SeriesType;
+import ru.dimension.ui.view.table.RowPickActions;
 
 @Log4j2
 public class HistorySCP extends SCP {
@@ -176,6 +177,8 @@ public class HistorySCP extends SCP {
 
     seriesSorter = new TableRowSorter<>(seriesSelectable.getJxTable().getModel());
     seriesSelectable.getJxTable().setRowSorter(seriesSorter);
+
+    RowPickActions.install(seriesSelectable, checkBoxId);
   }
 
   private void initializeWithSeriesTable() {
@@ -321,7 +324,7 @@ public class HistorySCP extends SCP {
           log.info(GatherDataMode.BY_SERVER_JDBC.name());
           loadDataHistoryServer(chartRange);
         }
-        case BY_CLIENT_JDBC, BY_CLIENT_HTTP, BY_CLIENT_JMX -> {
+        case BY_CLIENT_JDBC, BY_CLIENT_HTTP, BY_CLIENT_JMX, BY_CLIENT_OS -> {
           log.info(GatherDataMode.BY_CLIENT_JDBC.name());
           loadDataHistoryClientExp(chartRange, config.getChartInfo().getPullTimeoutClient());
         }

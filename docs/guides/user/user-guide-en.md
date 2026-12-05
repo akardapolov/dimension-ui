@@ -97,18 +97,25 @@ To compile the application into an executable jar file, do the following:
     mvn -version
     git --version 
     ``` 
-2. The `Dimension-UI` application depends on `Dimension-DI` and `Dimension-DB`, which must be installed first:
+2. The `Dimension-UI` application depends on `Dimension-DI`, `Dimension-DB` and `Dimension-TT`, which must be installed first. Their versions must match the project revision (`${revision}`), otherwise the build will fail:
 
     ```shell
     git clone <Dimension-DI URL>
     cd dimension-di
-    mvn clean install
+    mvn clean install -Drevision=26.11.2
     ```
     ```shell
     git clone <Dimension-DB URL>
     cd dimension-db
-    mvn clean install
+    mvn clean install -Drevision=26.11.2
     ```
+    ```shell
+    git clone <Dimension-TT URL>
+    cd dimension-tt
+    mvn clean install -Drevision=26.11.2
+    ```
+
+> **Note:** The clone URLs are available on the project pages. Open the project page and copy the repository URL from the "Code" / "Clone" section.
 
 3. Download the source codes of the application to your local computer using Git:
 
@@ -126,6 +133,11 @@ To compile the application into an executable jar file, do the following:
 5. Execute the Maven command to build an executable jar file with tests running:
     ```shell
      mvn clean package
+    ```
+
+6. To build with an explicit version (override `${revision}` for this build):
+    ```shell
+    mvn clean install -Drevision=26.11.2
     ```
 
 The executable jar file with launch scripts for Windows/Linux will be in the `dimension-ui-<VERSION>.zip` archive at the relative path desktop/target
@@ -192,6 +204,8 @@ Inside the query interface there are also metadata entities for the local databa
   Attributes of metrics: name, X axis (column name), Y axis (column name), grouping of data (by column), function (way of processing of displayed data), way of graphical data displaying (linear, stacked graphs), default value (when displaying detail data for stacked plots). At the bottom there is a list of all the metrics for the given query are displayed at the bottom.
 
 ![Query metrics](media/config/query-metrics.png)
+
+In all pick tables, the row under the mouse pointer is highlighted with a hover color that differs from the row selection color. Clicking anywhere on a row toggles its **Pick** checkbox; clicking the checkbox itself works as usual.
 
 There are two modes available in the application interface: **View** and **Edit** data.
 

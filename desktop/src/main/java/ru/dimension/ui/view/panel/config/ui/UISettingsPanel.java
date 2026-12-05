@@ -3,6 +3,7 @@ package ru.dimension.ui.view.panel.config.ui;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Dimension;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
@@ -14,6 +15,7 @@ public class UISettingsPanel extends JPanel implements UISettingsView {
 
   private final AreaListPanel areaListPanel;
   private final ChartSettingsPanel chartSettingsPanel;
+  private final NavigationSettingsPanel navigationSettingsPanel;
 
   @Inject
   public UISettingsPanel() {
@@ -21,8 +23,23 @@ public class UISettingsPanel extends JPanel implements UISettingsView {
 
     areaListPanel = new AreaListPanel();
     chartSettingsPanel = new ChartSettingsPanel();
+    navigationSettingsPanel = new NavigationSettingsPanel();
 
-    JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, areaListPanel, chartSettingsPanel);
+    CardLayout cardLayout = new CardLayout();
+    JPanel cardPanel = new JPanel(cardLayout);
+    cardPanel.add(chartSettingsPanel, AreaListPanel.AREA_CHART);
+    cardPanel.add(navigationSettingsPanel, AreaListPanel.AREA_NAVIGATION);
+
+    areaListPanel.addSelectionListener(e -> {
+      if (!e.getValueIsAdjusting()) {
+        String area = areaListPanel.getSelectedArea();
+        if (area != null) {
+          cardLayout.show(cardPanel, area);
+        }
+      }
+    });
+
+    JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, areaListPanel, cardPanel);
     splitPane.setResizeWeight(0.25);
     splitPane.setDividerSize(3);
     splitPane.setContinuousLayout(true);
@@ -51,6 +68,11 @@ public class UISettingsPanel extends JPanel implements UISettingsView {
   @Override
   public ChartSettingsPanel getChartSettingsPanel() {
     return chartSettingsPanel;
+  }
+
+  @Override
+  public NavigationSettingsPanel getNavigationSettingsPanel() {
+    return navigationSettingsPanel;
   }
 
 }

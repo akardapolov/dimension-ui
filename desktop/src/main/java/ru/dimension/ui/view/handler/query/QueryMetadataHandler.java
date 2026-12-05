@@ -35,6 +35,7 @@ import ru.dimension.ui.bus.EventBus;
 import ru.dimension.ui.bus.event.UpdateMetadataColumnsEvent;
 import ru.dimension.ui.collector.HttpLoader;
 import ru.dimension.ui.collector.JmxLoader;
+import ru.dimension.ui.collector.OsLoader;
 import ru.dimension.ui.collector.collect.prometheus.ExporterParser;
 import ru.dimension.ui.collector.http.HttpResponseFetcher;
 import ru.dimension.ui.exception.NotFoundException;
@@ -60,7 +61,7 @@ import ru.dimension.ui.view.table.row.Rows.QueryRow;
 
 @Log4j2
 @Singleton
-public final class QueryMetadataHandler implements ActionListener, CommonViewHandler, HttpLoader, JmxLoader {
+public final class QueryMetadataHandler implements ActionListener, CommonViewHandler, HttpLoader, JmxLoader, OsLoader {
 
   private final JXTableCase profileCase;
   private final JXTableCase taskCase;
@@ -224,7 +225,8 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
 
       ConnectionInfo connectionInfo = getConnectionInfo();
       boolean jdbcLike = !ConnectionType.HTTP.equals(connectionInfo.getType())
-          && !ConnectionType.JMX.equals(connectionInfo.getType());
+          && !ConnectionType.JMX.equals(connectionInfo.getType())
+          && !ConnectionType.OS.equals(connectionInfo.getType());
       if (jdbcLike) {
         try (Connection connection = openConnection(connectionInfo)) {
           TProfile tProfile = dStore.loadJdbcTableMetadata(connection, queryInfo.getText(), tableInfo.getSProfile());
@@ -379,6 +381,8 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
       loadMetadataHttp(connectionInfo, queryId);
     } else if (ConnectionType.JMX.equals(connectionInfo.getType())) {
       loadMetadataJmx(connectionInfo, queryId);
+    } else if (ConnectionType.OS.equals(connectionInfo.getType())) {
+      loadMetadataOs(connectionInfo, queryId);
     } else {
       loadMetadataJdbc(connectionInfo, queryId);
     }
@@ -522,6 +526,57 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
       sProfile.setCompression(true);
 
       fillSProfileJmx(sProfile);
+      tProfile = dStore.loadDirectTableMetadata(sProfile);
+    } catch (Exception e) {
+      log.catching(e);
+      throw new RuntimeException(e);
+    }
+
+    queryInfo.setDbType(connectionInfo.getDbType());
+    queryInfo.setMetricList(new ArrayList<>());
+
+    tableInfo.setTableType(tProfile.getTableType());
+    tableInfo.setIndexType(tProfile.getIndexType());
+    tableInfo.setBackendType(tProfile.getBackendType());
+    tableInfo.setCompression(tProfile.getCompression());
+    tableInfo.setCProfiles(tProfile.getCProfiles());
+
+    autoSelectTimestampColumn(tableInfo);
+
+    profileManager.updateQuery(queryInfo);
+    profileManager.updateTable(tableInfo);
+
+    SwingUtilities.invokeLater(() -> {
+      updateMetadataUI(tableInfo);
+
+      fillTimestampComboBox(tableInfo.getCProfiles());
+
+      updateTableInfo(tableInfo);
+
+      configMetadataCase.getDefaultTableModel().fireTableDataChanged();
+
+      publishMetadataUpdate(queryInfo.getId(), queryInfo.getName(), tableInfo.getCProfiles());
+    });
+  }
+
+  private void loadMetadataOs(ConnectionInfo connectionInfo, int queryId) {
+    QueryInfo queryInfo = getQueryInfo(queryId);
+    TableInfo tableInfo = getTableInfo(queryInfo);
+
+    if (!getOsProtocol(connectionInfo, null).isLocal()) {
+      throw new IllegalStateException("Remote OS collection is not available yet: " + connectionInfo.getName());
+    }
+
+    TProfile tProfile;
+    try {
+      SProfile sProfile = new SProfile();
+      sProfile.setTableName(tableInfo.getTableName());
+      sProfile.setTableType(tableInfo.getTableType() == null ? TType.TIME_SERIES : tableInfo.getTableType());
+      sProfile.setIndexType(tableInfo.getIndexType() == null ? IType.LOCAL : tableInfo.getIndexType());
+      sProfile.setBackendType(tableInfo.getBackendType() == null ? BType.BERKLEYDB : tableInfo.getBackendType());
+      sProfile.setCompression(true);
+
+      fillSProfileOs(sProfile, OsLoader.localProcessorCount());
       tProfile = dStore.loadDirectTableMetadata(sProfile);
     } catch (Exception e) {
       log.catching(e);

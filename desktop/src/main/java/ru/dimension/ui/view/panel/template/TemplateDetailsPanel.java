@@ -25,12 +25,6 @@ import ru.dimension.ui.model.config.Task;
 import ru.dimension.ui.view.table.row.Rows.TemplateMetricRow;
 import ru.dimension.ui.view.table.row.Rows.TemplateQueryRow;
 
-/**
- * Главный экран обзора шаблона — без прокрутки, одной колонкой на всю ширину:
- * сверху Task/Connection/Queries в ряд, под ними детализация выбранного
- * запроса (текст + комментарий), а в самом низу — Metrics на всю ширину
- * нижней части экрана.
- */
 public class TemplateDetailsPanel extends JPanel {
 
   private static final Color TASK_COLOR = new Color(0x42, 0x85, 0xF4);
@@ -79,13 +73,11 @@ public class TemplateDetailsPanel extends JPanel {
     header.add(titleLabel, BorderLayout.WEST);
     header.add(loadButton, BorderLayout.EAST);
 
-    // Верхний блок: карточки в ряд + детализация запроса (вся ширина).
     JPanel topBlock = new JPanel(new BorderLayout(0, 6));
     topBlock.setBorder(BorderFactory.createEmptyBorder(2, 8, 4, 8));
     topBlock.add(buildCardsRow(), BorderLayout.NORTH);
     topBlock.add(buildQueryDetailCard(), BorderLayout.CENTER);
 
-    // Нижний блок: Metrics на всю ширину.
     JPanel bottomBlock = new JPanel(new BorderLayout());
     bottomBlock.setBorder(BorderFactory.createEmptyBorder(0, 8, 8, 8));
     bottomBlock.add(buildMetricsCard(), BorderLayout.CENTER);
@@ -114,7 +106,6 @@ public class TemplateDetailsPanel extends JPanel {
     showEmpty();
   }
 
-  /** Task / Connection / Queries — три карточки в ОДИН РЯД, фиксированной высоты. */
   private JPanel buildCardsRow() {
     JPanel cardsRow = new JPanel(new GridLayout(1, 3, 6, 0));
     cardsRow.add(new SectionCard("Task", taskCardContent(), TASK_COLOR));
@@ -144,7 +135,6 @@ public class TemplateDetailsPanel extends JPanel {
     return panel;
   }
 
-  /** Детализация выбранного запроса — текст + комментарий, вся ширина, остаток высоты. */
   private JPanel buildQueryDetailCard() {
     JPanel detailPanel = new JPanel(new BorderLayout(4, 4));
     queryDescArea.setRows(2);
@@ -156,7 +146,6 @@ public class TemplateDetailsPanel extends JPanel {
     return new SectionCard("Selected query: text & comment", detailPanel, DETAIL_COLOR);
   }
 
-  /** Metrics — на всю ширину нижней части экрана. */
   private JPanel buildMetricsCard() {
     JPanel panel = new JPanel(new BorderLayout());
     panel.add(metricsPreviewTable.scrollPane(), BorderLayout.CENTER);

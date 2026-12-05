@@ -6,11 +6,8 @@ import lombok.extern.log4j.Log4j2;
 @Log4j2
 public final class FileNameSanitizer {
 
-  // Символы, недопустимые в Windows: \ / : * ? " < > |
-  // Также исключаем { } для надёжности
   private static final Pattern INVALID_CHARS = Pattern.compile("[\\\\/:*?\"<>|{}]");
 
-  // Максимальная длина имени файла (без расширения) для безопасности
   private static final int MAX_FILENAME_LENGTH = 200;
 
   private FileNameSanitizer() {}
@@ -29,31 +26,24 @@ public final class FileNameSanitizer {
         .replace("=\"", "_")
         .replace("\",", "_")
         .replace("\"", "")
-        .replace("\\", "_")  // backslash в значениях типа text\plain
+        .replace("\\", "_")
         .replace(";", "_")
         .replace("=", "_");
 
-    // Заменяем оставшиеся недопустимые символы
     sanitized = INVALID_CHARS.matcher(sanitized).replaceAll("_");
 
-    // Убираем множественные подчёркивания подряд
     sanitized = sanitized.replaceAll("_+", "_");
 
-    // Убираем подчёркивания в начале и конце
     sanitized = sanitized.replaceAll("^_+|_+$", "");
 
-    // Приводим к нижнему регистру и заменяем пробелы
     sanitized = sanitized.toLowerCase().replace(" ", "_");
 
-    // Обрезаем до максимальной длины
     if (sanitized.length() > MAX_FILENAME_LENGTH) {
-      // Добавляем хеш для уникальности при обрезке
       String hash = String.format("%08x", fileName.hashCode());
       int prefixLen = MAX_FILENAME_LENGTH - hash.length() - 1;
       sanitized = sanitized.substring(0, prefixLen) + "_" + hash;
     }
 
-    // Если после всех преобразований пусто - генерируем имя из хеша
     if (sanitized.isBlank()) {
       sanitized = "metric_" + String.format("%08x", fileName.hashCode());
     }
@@ -70,7 +60,6 @@ public final class FileNameSanitizer {
     int lastDot = filePath.lastIndexOf('.');
 
     if (lastSeparator < 0) {
-      // Нет директории, только имя файла
       if (lastDot > 0) {
         String name = filePath.substring(0, lastDot);
         String ext = filePath.substring(lastDot);

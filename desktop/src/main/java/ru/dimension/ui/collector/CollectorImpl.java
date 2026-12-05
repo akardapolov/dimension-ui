@@ -31,7 +31,7 @@ import ru.dimension.ui.model.ProfileTaskQueryKey;
 
 @Log4j2
 @Singleton
-public class CollectorImpl implements Collector, JdbcLoader, HttpLoader, JmxLoader {
+public class CollectorImpl implements Collector, JdbcLoader, HttpLoader, JmxLoader, OsLoader {
 
   private final DStore dStore;
   private final SqlQueryState sqlQueryState;
@@ -152,6 +152,48 @@ public class CollectorImpl implements Collector, JdbcLoader, HttpLoader, JmxLoad
         sProfile.setBackendType(BType.BERKLEYDB);
         sProfile.setCompression(true);
         fillSProfileJmx(sProfile);
+      } else {
+        sProfile = tableInfo.getSProfile();
+        sProfile.setTableName(tableInfo.getTableName());
+        sProfile.setBackendType(BType.BERKLEYDB);
+      }
+
+      TProfile tProfile = dStore.loadDirectTableMetadata(sProfile);
+
+      tableInfo.setTableType(tProfile.getTableType());
+      tableInfo.setIndexType(tProfile.getIndexType());
+      tableInfo.setBackendType(tProfile.getBackendType());
+      tableInfo.setCompression(tProfile.getCompression());
+      tableInfo.setCProfiles(tProfile.getCProfiles());
+
+      queryInfo.setDbType(connectionInfo.getDbType());
+      queryInfo.setDeltaLocalServerTime(0);
+
+      profileManager.updateTable(tableInfo);
+    } catch (Exception e) {
+      log.catching(e);
+      throw new RuntimeException(e);
+    }
+  }
+
+  @Override
+  public void fillMetadataOs(ConnectionInfo connectionInfo,
+                             QueryInfo queryInfo,
+                             TableInfo tableInfo) {
+    try {
+      if (!getOsProtocol(connectionInfo, encryptDecrypt).isLocal()) {
+        throw new IllegalStateException("Remote OS collection is not available yet: " + connectionInfo.getName());
+      }
+
+      SProfile sProfile;
+      if (tableInfo.getSProfile().getCsTypeMap().isEmpty()) {
+        sProfile = new SProfile();
+        sProfile.setTableName(tableInfo.getTableName());
+        sProfile.setTableType(TType.TIME_SERIES);
+        sProfile.setIndexType(IType.LOCAL);
+        sProfile.setBackendType(BType.BERKLEYDB);
+        sProfile.setCompression(true);
+        fillSProfileOs(sProfile, OsLoader.localProcessorCount());
       } else {
         sProfile = tableInfo.getSProfile();
         sProfile.setTableName(tableInfo.getTableName());

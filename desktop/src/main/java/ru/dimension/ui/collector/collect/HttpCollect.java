@@ -11,22 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.extern.log4j.Log4j2;
-import org.apache.hc.client5.http.auth.AuthCache;
-import org.apache.hc.client5.http.auth.AuthScope;
-import org.apache.hc.client5.http.auth.UsernamePasswordCredentials;
-import org.apache.hc.client5.http.impl.auth.BasicAuthCache;
-import org.apache.hc.client5.http.impl.auth.BasicCredentialsProvider;
-import org.apache.hc.client5.http.impl.auth.DigestScheme;
-import org.apache.hc.client5.http.protocol.HttpClientContext;
-import org.apache.hc.core5.http.HttpHost;
-import org.apache.hc.core5.http.HttpStatus;
-import org.apache.hc.core5.http.protocol.HttpContext;
 import ru.dimension.db.core.DStore;
 import ru.dimension.db.exception.EnumByteExceedException;
 import ru.dimension.db.exception.SqlColMetadataException;
@@ -46,14 +32,6 @@ import ru.dimension.ui.state.SqlQueryState;
 @Log4j2
 public class HttpCollect extends AbstractCollect implements HttpLoader {
   static String RIGHT_DASH = "/";
-
-  static Set<Integer> defaultSuccessStatusCodes = Stream.of(HttpStatus.SC_OK,
-                                                            HttpStatus.SC_CREATED,
-                                                            HttpStatus.SC_ACCEPTED,
-                                                            HttpStatus.SC_MULTIPLE_CHOICES,
-                                                            HttpStatus.SC_MOVED_PERMANENTLY,
-                                                            HttpStatus.SC_MOVED_TEMPORARILY)
-      .collect(Collectors.toSet());
 
   private final HttpProtocol httpProtocol;
 
@@ -104,7 +82,7 @@ public class HttpCollect extends AbstractCollect implements HttpLoader {
     String resp;
     try {
       resp = httpResponseFetcher.fetchResponse(httpProtocol);
-      if (resp == null || "".equals(resp)) {
+      if (resp == null || resp.isEmpty()) {
         log.info("http response entity is empty");
         return;
       }
@@ -129,8 +107,6 @@ public class HttpCollect extends AbstractCollect implements HttpLoader {
         parseResponseByDefault(resp, httpProtocol, responseTime);
       }
     } catch (Exception e) {
-      sqlQueryState.setLastTimestamp(profileTaskQueryKey, startTime);
-
       log.info("parse error: {}.", e.getMessage(), e);
     }
 
@@ -142,7 +118,7 @@ public class HttpCollect extends AbstractCollect implements HttpLoader {
       throw new Exception("Http/Https collect must has http params");
     }
     if (httpProtocol.getUrl() == null
-        || "".equals(httpProtocol.getUrl())
+        || httpProtocol.getUrl().isEmpty()
         || !httpProtocol.getUrl().startsWith(RIGHT_DASH)) {
       httpProtocol.setUrl(httpProtocol.getUrl() == null ? RIGHT_DASH : RIGHT_DASH + httpProtocol.getUrl().trim());
     }
@@ -152,56 +128,9 @@ public class HttpCollect extends AbstractCollect implements HttpLoader {
     }
   }
 
-  private boolean checkSuccessInvoke(HttpProtocol httpProtocol,
-                                     int statusCode) {
-    List<String> successCodes = httpProtocol.getSuccessCodes();
-    Set<Integer> successCodeSet = successCodes != null ? successCodes.stream().map(code -> {
-      try {
-        return Integer.valueOf(code);
-      } catch (Exception ignored) {
-        return null;
-      }
-    }).filter(Objects::nonNull).collect(Collectors.toSet()) : defaultSuccessStatusCodes;
-    if (successCodeSet.isEmpty()) {
-      successCodeSet = defaultSuccessStatusCodes;
-    }
-    return successCodeSet.contains(statusCode);
-  }
-
   @Override
   public String getProtocol() {
     return CollectorConstants.PROTOCOL_HTTP;
-  }
-
-  public HttpContext createHttpContext(HttpProtocol httpProtocol) {
-    HttpProtocol.Authorization auth = httpProtocol.getAuthorization();
-    if (auth != null && CollectorConstants.DIGEST_AUTH.equals(auth.getType())) {
-      HttpClientContext clientContext = new HttpClientContext();
-      if (CommonUtil.isNullOrBlank(auth.getDigestAuthUsername())
-          && CommonUtil.isNullOrBlank(auth.getDigestAuthPassword())) {
-        UsernamePasswordCredentials credentials
-            = new UsernamePasswordCredentials(auth.getDigestAuthUsername(), auth.getDigestAuthPassword().toCharArray());
-
-        // Create AuthScope
-        int portNumber;
-        try {
-          portNumber = Integer.parseInt(httpProtocol.getPort());
-        } catch (NumberFormatException e) {
-          throw new IllegalArgumentException("Port must be a valid number", e);
-        }
-
-        AuthScope authScope = new AuthScope(httpProtocol.getHost(), portNumber);
-        BasicCredentialsProvider provider = new BasicCredentialsProvider();
-        provider.setCredentials(authScope, credentials);
-
-        AuthCache authCache = new BasicAuthCache();
-        authCache.put(new HttpHost(httpProtocol.getHost(), Integer.parseInt(httpProtocol.getPort())), new DigestScheme());
-        clientContext.setCredentialsProvider(provider);
-        clientContext.setAuthCache(authCache);
-        return clientContext;
-      }
-    }
-    return null;
   }
 
   private void parseResponseByDefault(String resp,

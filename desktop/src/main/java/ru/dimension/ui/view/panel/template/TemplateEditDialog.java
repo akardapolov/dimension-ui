@@ -21,23 +21,6 @@ import ru.dimension.ui.model.validation.ValidationIssue;
 import ru.dimension.ui.model.validation.ValidationSection;
 import ru.dimension.ui.model.validation.ValidationSeverity;
 
-/**
- * Отдельная немодальная форма редактирования шаблона перед сохранением в
- * Configuration. Открывается по кнопке "Load to Configuration" и
- * ЗАКРЫВАЕТСЯ (а не остаётся встроенной частью главного экрана), чтобы не
- * путать пользователя двумя одновременно видимыми формами.
- * <p>
- * Раскладка: сверху в один ряд — карточки сущностей (Profile, Task,
- * Connection, Queries), снизу — большая панель с предпросмотром того, что
- * будет добавлено в Configuration. Верхний и нижний блок разделены
- * перетаскиваемым {@link JSplitPane} (VERTICAL_SPLIT) — пользователь может
- * сам менять пропорции между формой редактирования и предпросмотром.
- * <p>
- * Строка состояния внизу содержит краткую сводку по валидации, а при
- * наведении на неё всплывает подсказка (tooltip) со списком ВСЕХ причин
- * ошибок/warning-ов по всем секциям — чтобы не пришлось открывать каждую
- * секцию по очереди, чтобы понять, что именно не так.
- */
 public class TemplateEditDialog extends JDialog {
 
   private static final Color PROFILE_COLOR = new Color(0x42, 0x85, 0xF4);
@@ -92,9 +75,6 @@ public class TemplateEditDialog extends JDialog {
     bottomWrap.setBorder(BorderFactory.createEmptyBorder(4, 8, 8, 8));
     bottomWrap.add(previewCard, BorderLayout.CENTER);
 
-    // Верхняя форма и нижний предпросмотр разделены перетаскиваемым
-    // сплиттером вместо фиксированного BorderLayout(NORTH/CENTER) —
-    // пользователь может вручную растянуть любую из частей под себя.
     JSplitPane verticalSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, topWrap, bottomWrap);
     verticalSplit.setResizeWeight(0.45);
     verticalSplit.setBorder(null);
@@ -147,12 +127,6 @@ public class TemplateEditDialog extends JDialog {
                                + " to avoid duplicate: \"" + newValue + "\"");
   }
 
-  /**
-   * Сводка по валидации в строке состояния. Красный цвет нигде не
-   * используется — ошибки и предупреждения показываются жёлтым,
-   * различается только символ и текст сообщения. Полный разбор причин —
-   * во всплывающей подсказке (tooltip) при наведении на строку состояния.
-   */
   public void refreshValidation(List<ValidationIssue> issues) {
     profilePanel.applyIssues(issues);
     taskPanel.applyIssues(issues);
@@ -179,11 +153,6 @@ public class TemplateEditDialog extends JDialog {
     saveButton.setEnabled(errors == 0);
   }
 
-  /**
-   * Собирает ВСЕ причины ошибок/warning-ов во всплывающую подсказку статус-бара
-   * (сначала ошибки, затем предупреждения), чтобы при наведении мышью было
-   * сразу видно, что именно не так и в какой секции.
-   */
   private String buildIssuesTooltip(List<ValidationIssue> issues) {
     List<ValidationIssue> errors = issues.stream()
         .filter(i -> i.getSeverity() == ValidationSeverity.ERROR).toList();

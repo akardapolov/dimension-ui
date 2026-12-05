@@ -32,22 +32,8 @@ import ru.dimension.ui.helper.PGHelper;
 import ru.dimension.ui.model.validation.ValidationIssue;
 import ru.dimension.ui.view.table.icon.VectorIcons;
 
-/**
- * Отдельное окно детализации запроса шаблона.
- * <p>
- * Сверху — таблица из ОДНОЙ строки с колонками "Name" (редактируемая,
- * "вживую" обновляет ячейку в основной таблице Queries и подсвечивается при
- * дубликате) и "Gather data mode" (read-only, рисуется цветным бейджем —
- * как для наглядности/визуальной метки, так и для гарантированной
- * читаемости текста независимо от текущей темы). Снизу — описание и текст
- * запроса, как и раньше.
- * <p>
- * Подсветка дубликата имени приходит снаружи — после каждого пересчёта
- * общей валидации — через {@link #setNameIssue(ValidationIssue)}.
- */
 public class QueryDetailDialog extends JDialog {
 
-  /** Тот же цвет, что используется для иконки Query в TTTable-колонках (ModelIconProviders). */
   private static final Color QUERY_ICON_COLOR = new Color(0xEF, 0x44, 0x44);
 
   private final DefaultTableModel nameModeModel;
@@ -57,7 +43,6 @@ public class QueryDetailDialog extends JDialog {
   private final RSyntaxTextArea textArea;
   private final JButton closeButton;
 
-  /** true — идёт программная подстановка значений (open/sync), колбэки наружу не дёргаем. */
   private boolean loading = false;
   private ValidationIssue nameIssue;
 
@@ -86,10 +71,6 @@ public class QueryDetailDialog extends JDialog {
     nameModeTable.getColumnModel().getColumn(0).setCellRenderer(new NameCellRenderer());
     nameModeTable.getColumnModel().getColumn(1).setCellRenderer(new GatherModeBadgeRenderer());
 
-    // Имя коммитится в модель по стандартному для JTable правилу (Enter / потеря
-    // фокуса ячейки) — так же, как в основной таблице Queries. Это намеренно:
-    // живой per-keystroke коммит мог бы триггерить авто-резолв дубликата имени
-    // прямо во время набора текста и перетирать то, что печатает пользователь.
     nameModeModel.addTableModelListener(e -> {
       if (loading) {
         return;
@@ -165,7 +146,6 @@ public class QueryDetailDialog extends JDialog {
     }
   }
 
-  /** Открыть диалог с данными конкретного запроса. */
   public void openFor(String name, String gatherDataMode, String description, String text,
                       Consumer<String> onNameChange,
                       Consumer<String> onDescriptionChange,
@@ -190,7 +170,6 @@ public class QueryDetailDialog extends JDialog {
     SwingUtilities.invokeLater(this::toFront);
   }
 
-  /** Программно обновить имя (если его поменяли прямо в таблице, минуя этот диалог). */
   public void setNameSilently(String name) {
     loading = true;
     try {
@@ -205,7 +184,6 @@ public class QueryDetailDialog extends JDialog {
     setTitle("Edit query — " + (name == null || name.isBlank() ? "(unnamed)" : name));
   }
 
-  /** Подсветка дубликата имени — подсказка приходит снаружи, из результата общей валидации. */
   public void setNameIssue(ValidationIssue issue) {
     this.nameIssue = issue;
     nameModeTable.repaint();
@@ -214,7 +192,6 @@ public class QueryDetailDialog extends JDialog {
   private class NameCellRenderer extends DefaultTableCellRenderer {
 
     NameCellRenderer() {
-      // Визуальная метка строки — та же иконка, что и у запросов в превью шаблона.
       setIcon(new VectorIcons.Query(QUERY_ICON_COLOR));
       setIconTextGap(6);
     }
@@ -224,12 +201,9 @@ public class QueryDetailDialog extends JDialog {
                                                    boolean hasFocus, int row, int column) {
       Component c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
       if (nameIssue != null) {
-        // Красный цвет не используется нигде — всегда жёлтая подсветка.
         setForeground(FieldHighlighter.WARNING_COLOR);
         setToolTipText(nameIssue.getMessage());
       } else {
-        // Цвет текста из текущей темы — раньше здесь был захардкожен Color.BLACK,
-        // из-за чего на тёмной теме текст сливался с фоном.
         setForeground(GUIHelper.getTableTextColor());
         setToolTipText(null);
       }
@@ -237,12 +211,6 @@ public class QueryDetailDialog extends JDialog {
     }
   }
 
-  /**
-   * Read-only колонка "Gather data mode" рисуется цветным "бейджем" — это
-   * решает сразу две задачи: гарантированная видимость текста независимо от
-   * темы (белый текст на цветном фоне — всегда контрастно) и приятная
-   * визуальная метка строки, а не просто серый текст.
-   */
   private static class GatherModeBadgeRenderer extends DefaultTableCellRenderer {
     @Override
     public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,

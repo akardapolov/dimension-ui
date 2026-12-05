@@ -62,10 +62,8 @@ public final class UIComponentsConfig {
         .bindNamed(QueryPanel.class,            "queryConfigPanel",      QueryPanel.class)
         .bindNamed(UISettingsPanel.class,       "uiSettingsPanel",       UISettingsPanel.class)
 
-        // ---- Templates: каталог (левая панель, дерево JDBC/JMX/HTTP) ----
         .bindNamed(TemplateCatalogPanel.class,  "templateCatalogPanel",  TemplateCatalogPanel.class)
 
-        // ---- Templates: секции формы редактирования (чеклист справа, Вариант C) ----
         .bindNamed(ProfileSectionPanel.class,    "templateProfileSection",    ProfileSectionPanel.class)
         .bindNamed(TaskSectionPanel.class,       "templateTaskSection",       TaskSectionPanel.class)
         .bindNamed(ConnectionSectionPanel.class, "templateConnectionSection", ConnectionSectionPanel.class)
@@ -104,7 +102,6 @@ public final class UIComponentsConfig {
         .provideNamed(MetadataQueryPanel.class, "metadataQueryPanel", s(UIFactory::createMetadataQueryPanel))
         .provideNamed(MetricQueryPanel.class,   "metricQueryPanel",   s(UIFactory::createMetricQueryPanel))
 
-        // ---- Templates: превью-таблицы для правой панели обзора (Вариант 2) ----
         .provideNamed(TTTable.class, "templateQueryPreviewCase", s(UIFactory::createTemplateQueryCase))
         .provideNamed(TTTable.class, "templateMetricsCase",      s(UIFactory::createTemplateMetricsCase))
 
@@ -113,9 +110,7 @@ public final class UIComponentsConfig {
 
         .provideNamed(RSyntaxTextArea.class, "templateQueryText", s(UIFactory::createTemplateQueryText))
 
-        // ---- Templates: составные панели верхнего уровня ----
         .provideNamed(TemplateDetailsPanel.class, "templateDetailsPanel", s(UIFactory::createTemplateDetailsPanel))
-        // ---- Templates: отдельный диалог редактирования (открывается по Load to Configuration) ----
         .provideNamed(TemplateEditDialog.class, "templateEditDialog", s(UIFactory::createTemplateEditDialog))
 
         .provideNamed(ButtonPanel.class, "profileButtonPanel",     s(ButtonPanel::new))

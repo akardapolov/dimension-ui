@@ -14,15 +14,15 @@ public final class ColumnNameFormatter {
 
   private static final int DEFAULT_MAX_LENGTH = 30;
   private static final int HASH_LENGTH = 4;
-  private static final int LABELS_TO_SHOW = 2; // показываем последние N labels
+  private static final int LABELS_TO_SHOW = 2;
 
   private ColumnNameFormatter() {}
 
   @AllArgsConstructor
   @Getter
   public static class FormattedName {
-    private final String shortName;  // для отображения в title
-    private final String fullName;   // для tooltip
+    private final String shortName;
+    private final String fullName;
   }
 
   public static FormattedName format(String columnName) {
@@ -36,12 +36,10 @@ public final class ColumnNameFormatter {
 
     String fullName = columnName.trim();
 
-    // Если уже короткое — оставляем как есть
     if (fullName.length() <= maxLength) {
       return new FormattedName(fullName, fullName);
     }
 
-    // Пробуем парсить как Prometheus-метрику
     Matcher matcher = PROMETHEUS_PATTERN.matcher(fullName);
     if (matcher.matches()) {
       String shortName = formatPrometheusMetric(
@@ -53,22 +51,16 @@ public final class ColumnNameFormatter {
       return new FormattedName(shortName, fullName);
     }
 
-    // Обычная строка — сокращаем с хешем для уникальности
     String shortName = truncateWithHash(fullName, maxLength);
     return new FormattedName(shortName, fullName);
   }
 
-  /**
-   * Форматирует Prometheus-метрику вида name{label1="val1",label2="val2",...}
-   * Результат: short_name{last_labels}#hash
-   */
   private static String formatPrometheusMetric(String baseName,
                                                String labelsString,
                                                String fullMetric,
                                                int maxLength) {
     String hash = getShortHash(fullMetric);
 
-    // Парсим labels и берём последние N
     String[] labelPairs = labelsString.split(",");
     StringBuilder significantLabels = new StringBuilder();
 
@@ -77,13 +69,10 @@ public final class ColumnNameFormatter {
       if (significantLabels.length() > 0) {
         significantLabels.append(",");
       }
-      // Извлекаем только значение (без кавычек) для краткости
       String labelValue = extractLabelValue(labelPairs[i]);
       significantLabels.append(truncateValue(labelValue, 12));
     }
 
-    // Формируем: short_base{labels}#hash
-    // Резервируем место: {}# + hash(4) + labels
     int reservedLen = 3 + HASH_LENGTH + Math.min(significantLabels.length(), 25);
     int baseMaxLen = maxLength - reservedLen;
 
@@ -98,7 +87,6 @@ public final class ColumnNameFormatter {
 
     String result = shortBase + "{" + significantLabels + "}#" + hash;
 
-    // Финальная проверка длины
     if (result.length() > maxLength) {
       return truncateWithHash(fullMetric, maxLength);
     }
@@ -106,16 +94,12 @@ public final class ColumnNameFormatter {
     return result;
   }
 
-  /**
-   * Извлекает значение из label пары вида: key="value" или key='value'
-   */
   private static String extractLabelValue(String labelPair) {
     int eqIdx = labelPair.indexOf('=');
     if (eqIdx < 0) {
       return labelPair.trim();
     }
     String value = labelPair.substring(eqIdx + 1).trim();
-    // Убираем кавычки
     if ((value.startsWith("\"") && value.endsWith("\"")) ||
         (value.startsWith("'") && value.endsWith("'"))) {
       return value.substring(1, value.length() - 1);
@@ -123,10 +107,6 @@ public final class ColumnNameFormatter {
     return value;
   }
 
-  /**
-   * Сокращает snake_case имя, оставляя первые буквы каждого слова
-   * erlang_vm_allocators -> erl_vm_alloc
-   */
   private static String abbreviateSnakeCase(String name, int maxLen) {
     if (name.length() <= maxLen) {
       return name;
@@ -149,7 +129,6 @@ public final class ColumnNameFormatter {
         sb.append(part);
       }
 
-      // Проверяем не превысили ли лимит
       if (sb.length() >= maxLen - 2) {
         break;
       }
@@ -170,7 +149,7 @@ public final class ColumnNameFormatter {
 
   private static String truncateWithHash(String text, int maxLength) {
     String hash = getShortHash(text);
-    int prefixLen = maxLength - HASH_LENGTH - 3; // 3 для "..#"
+    int prefixLen = maxLength - HASH_LENGTH - 3;
 
     if (prefixLen <= 0) {
       return "#" + hash;
@@ -180,9 +159,6 @@ public final class ColumnNameFormatter {
     return prefix + "..#" + hash;
   }
 
-  /**
-   * Возвращает 4-символьный hex хеш для уникальности
-   */
   private static String getShortHash(String text) {
     int hash = text.hashCode();
     return String.format("%04x", Math.abs(hash) & 0xFFFF);

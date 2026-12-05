@@ -63,7 +63,7 @@ public class DashboardComponent implements HelperChart, ProfileStartStopListener
   }
 
   private void initializeComponents() {
-    mainSplitPane = GUIHelper.getJSplitPane(JSplitPane.HORIZONTAL_SPLIT, 10, 170);
+    mainSplitPane = GUIHelper.getJSplitPane(JSplitPane.HORIZONTAL_SPLIT, 10, GUIHelper.MODEL_PANEL_WIDTH);
 
     JSplitPane verticalSplitPane = GUIHelper.getJSplitPane(JSplitPane.VERTICAL_SPLIT, 10, 60);
     verticalSplitPane.setDividerLocation(60);

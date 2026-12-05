@@ -14,6 +14,11 @@ public class ConnTypeTab extends JTabbedPane {
           this.setSelectedIndex(2);
         }
       }
+      case OS -> {
+        if (getTabCount() > 3) {
+          this.setSelectedIndex(3);
+        }
+      }
     }
   }
 
@@ -25,6 +30,11 @@ public class ConnTypeTab extends JTabbedPane {
       case JMX -> {
         if (getTabCount() > 2) {
           this.setEnabledAt(2, enabled);
+        }
+      }
+      case OS -> {
+        if (getTabCount() > 3) {
+          this.setEnabledAt(3, enabled);
         }
       }
     }

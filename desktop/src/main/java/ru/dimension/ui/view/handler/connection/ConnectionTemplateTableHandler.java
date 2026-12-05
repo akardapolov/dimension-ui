@@ -19,6 +19,7 @@ import ru.dimension.tt.swing.TTTable;
 import ru.dimension.ui.manager.ProfileManager;
 import ru.dimension.ui.manager.TemplateManager;
 import ru.dimension.ui.model.config.Connection;
+import ru.dimension.ui.model.db.DBType;
 import ru.dimension.ui.model.info.ConnectionInfo;
 import ru.dimension.ui.model.table.JXTableCase;
 import ru.dimension.ui.model.type.ConnectionType;
@@ -117,6 +118,12 @@ public final class ConnectionTemplateTableHandler implements ListSelectionListen
       connectionPanel.getJTextFieldJmxUserName().setText(select.getUserName());
       connectionPanel.getJTextFieldJmxPassword().setText(select.getPassword());
       connectionPanel.setSelectedTabFull(ConnectionTypeTabPane.JMX);
+    } else if (ConnectionType.OS.equals(select.getType())) {
+      connectionPanel.getJTextFieldOsName().setText(select.getName());
+      connectionPanel.getJTextFieldOsURL().setText(select.getUrl());
+      connectionPanel.getJTextFieldOsUserName().setText(select.getUserName());
+      connectionPanel.getJTextFieldOsPassword().setText(select.getPassword());
+      connectionPanel.setSelectedTabFull(ConnectionTypeTabPane.OS);
     } else {
       connectionPanel.getJTextFieldConnectionName().setText(select.getName());
       connectionPanel.getJTextFieldConnectionURL().setText(select.getUrl());
@@ -154,6 +161,7 @@ public final class ConnectionTemplateTableHandler implements ListSelectionListen
     connectionPanel.getJTextFieldConnectionName().setEditable(true);
     connectionPanel.getJTextFieldHttpName().setEditable(true);
     connectionPanel.getJTextFieldJmxName().setEditable(true);
+    connectionPanel.getJTextFieldOsName().setEditable(true);
 
     connectionPanel.getJTextFieldConnectionUserName().setEditable(false);
     connectionPanel.getJTextFieldConnectionPassword().setEditable(false);
@@ -164,6 +172,9 @@ public final class ConnectionTemplateTableHandler implements ListSelectionListen
     connectionPanel.getJTextFieldJmxURL().setEditable(false);
     connectionPanel.getJTextFieldJmxUserName().setEditable(false);
     connectionPanel.getJTextFieldJmxPassword().setEditable(false);
+    connectionPanel.getJTextFieldOsURL().setEditable(false);
+    connectionPanel.getJTextFieldOsUserName().setEditable(false);
+    connectionPanel.getJTextFieldOsPassword().setEditable(false);
 
     connectionPanel.getConnectionButtonPanel().getBtnNew().setEnabled(false);
     connectionPanel.getConnectionButtonPanel().getBtnCopy().setEnabled(false);
@@ -217,6 +228,8 @@ public final class ConnectionTemplateTableHandler implements ListSelectionListen
       newName = connectionPanel.getJTextFieldHttpName().getText();
     } else if (ConnectionType.JMX.equals(select.getType())) {
       newName = connectionPanel.getJTextFieldJmxName().getText();
+    } else if (ConnectionType.OS.equals(select.getType())) {
+      newName = connectionPanel.getJTextFieldOsName().getText();
     } else {
       newName = connectionPanel.getJTextFieldConnectionName().getText();
     }
@@ -254,6 +267,12 @@ public final class ConnectionTemplateTableHandler implements ListSelectionListen
 
     if (ConnectionType.JMX.equals(copy.getType())) {
       copy.setUrl(select.getUrl() == null ? "" : select.getUrl().trim());
+      copy.setDbType(DBType.JMX);
+    }
+
+    if (ConnectionType.OS.equals(copy.getType())) {
+      copy.setUrl(select.getUrl() == null ? "" : select.getUrl().trim());
+      copy.setDbType(DBType.OS);
     }
 
     profileManager.addConnection(copy);

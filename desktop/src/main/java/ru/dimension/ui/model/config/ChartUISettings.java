@@ -10,13 +10,13 @@ public class ChartUISettings {
   private boolean hideCustomLegend = true;
 
   @SerializedName(value = "hideBuiltInLegend")
-  private boolean hideBuiltInLegend = true;
+  private boolean hideBuiltInLegend = false;
 
   @SerializedName(value = "hideYAxis")
-  private boolean hideYAxis = true;
+  private boolean hideYAxis = false;
 
   @SerializedName(value = "hideXAxis")
-  private boolean hideXAxis = true;
+  private boolean hideXAxis = false;
 
   @SerializedName(value = "hideYAxisLabel")
   private boolean hideYAxisLabel = false;
@@ -34,13 +34,13 @@ public class ChartUISettings {
   private boolean hidePlotInsets = true;
 
   @SerializedName(value = "hideChartPadding")
-  private boolean hideChartPadding = true;
+  private boolean hideChartPadding = false;
 
   @SerializedName(value = "legendFixedSize")
-  private boolean legendFixedSize = false;
+  private boolean legendFixedSize = true;
 
   @SerializedName(value = "legendFixedWidth")
-  private int legendFixedWidth = 150;
+  private int legendFixedWidth = 100;
 
   @SerializedName(value = "valueAbbreviation")
   private boolean valueAbbreviation = true;

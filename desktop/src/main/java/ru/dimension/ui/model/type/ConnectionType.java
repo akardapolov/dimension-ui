@@ -3,7 +3,8 @@ package ru.dimension.ui.model.type;
 public enum ConnectionType {
   JDBC("JDBC"),
   HTTP("HTTP"),
-  JMX("JMX");
+  JMX("JMX"),
+  OS("OS");
 
   private final String name;
 

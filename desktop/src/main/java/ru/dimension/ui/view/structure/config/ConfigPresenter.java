@@ -42,7 +42,9 @@ import ru.dimension.ui.bus.event.ProfileRemoveEvent;
 import ru.dimension.ui.bus.event.UpdateMetadataColumnsEvent;
 import ru.dimension.ui.bus.event.UpdateQueryList;
 import ru.dimension.ui.collector.JmxLoader;
+import ru.dimension.ui.collector.OsLoader;
 import ru.dimension.ui.collector.collect.common.JmxProtocol;
+import ru.dimension.ui.collector.collect.common.OsProtocol;
 import ru.dimension.ui.helper.event.EventRouteRegistry;
 import ru.dimension.ui.helper.event.EventUtils;
 import ru.dimension.ui.manager.ConfigurationManager;
@@ -70,7 +72,7 @@ import ru.dimension.ui.view.table.row.Rows.TaskRow;
 
 @Log4j2
 @Singleton
-public class ConfigPresenter extends WindowAdapter implements ConfigListener, JmxLoader {
+public class ConfigPresenter extends WindowAdapter implements ConfigListener, JmxLoader, OsLoader {
 
   private static final int CONNECTION_CHECK_TIMEOUT_SECONDS = 10;
   private static final int THREAD_POOL_SIZE = 4;
@@ -513,6 +515,8 @@ public class ConfigPresenter extends WindowAdapter implements ConfigListener, Jm
           return checkHttpConnection(connectionInfo);
         case JMX:
           return checkJmxConnection(connectionInfo);
+        case OS:
+          return checkOsConnection(connectionInfo);
         default:
           log.warn("Unknown connection type: {} for connection: {}", type, connection.getName());
           return ConnectionStatus.NOT_CONNECTED;
@@ -612,18 +616,23 @@ public class ConfigPresenter extends WindowAdapter implements ConfigListener, Jm
     }
   }
 
-  /**
-   * Точечное обновление статусов в таблице CONNECTION.
-   *
-   * Раньше здесь вызывался fireTableDataChanged(), который шлёт TableModelEvent
-   * с firstRow=0, lastRow=Integer.MAX_VALUE. JTable на такое событие вызывает
-   * clearSelectionAndLeadAnchor() — выделение сбрасывается, срабатывает
-   * ConnectionSelectionHandler.onSelection(empty), форма очищается, а
-   * setEditModeForTab(tab, false) не вызывается — таблицы остаются disabled.
-   *
-   * Теперь обновляем только реально изменившиеся ячейки через fireTableCellUpdated.
-   * Такое событие (firstRow == lastRow) НЕ трогает выделение.
-   */
+  private ConnectionStatus checkOsConnection(ConnectionInfo connectionInfo) {
+    try {
+      OsProtocol osProtocol = getOsProtocol(connectionInfo, encryptDecrypt);
+
+      if (osProtocol.isLocal()) {
+        return OsLoader.localProcessorCount() > 0
+            ? ConnectionStatus.READY
+            : ConnectionStatus.NOT_CONNECTED;
+      }
+
+      return ConnectionStatus.NOT_CONNECTED;
+    } catch (Exception e) {
+      log.error("Error checking OS connection {}: {}", connectionInfo.getName(), e.getMessage());
+      return ConnectionStatus.NOT_CONNECTED;
+    }
+  }
+
   private void updateConnectionTableStatus() {
     TTTable<ConnectionRow, JXTable> tt = connectionCase.getTypedTable();
     if (tt == null) {

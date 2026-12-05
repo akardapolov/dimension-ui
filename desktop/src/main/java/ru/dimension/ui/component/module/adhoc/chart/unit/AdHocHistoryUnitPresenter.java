@@ -430,7 +430,7 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
         chart.setChartUISettings(settingsList.getFirst().getChartSettings());
       }
     } catch (Exception e) {
-      log.warn("Could not load UI settings for ad-hoc chart legend", e);
+      log.warn("Could not load UI settings for chart, defaults will be used", e);
     }
   }
 

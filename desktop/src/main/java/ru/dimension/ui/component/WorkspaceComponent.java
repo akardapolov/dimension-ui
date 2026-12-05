@@ -77,7 +77,7 @@ public class WorkspaceComponent implements HelperChart, ProfileStartStopListener
     configModule = configModuleFactory.create(component);
     chartsModule = chartsModuleFactory.create(component);
 
-    mainSplitPane = GUIHelper.getJSplitPane(JSplitPane.HORIZONTAL_SPLIT, 10, 170);
+    mainSplitPane = GUIHelper.getJSplitPane(JSplitPane.HORIZONTAL_SPLIT, 10, GUIHelper.MODEL_PANEL_WIDTH);
     mainSplitPane.setResizeWeight(0.0);
 
     manageConfigSplitPane = createManageConfigSplit();

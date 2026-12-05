@@ -20,6 +20,8 @@ import ru.dimension.ui.model.info.ProfileInfo;
 import ru.dimension.ui.model.info.QueryInfo;
 import ru.dimension.ui.model.info.TableInfo;
 import ru.dimension.ui.model.info.TaskInfo;
+import ru.dimension.ui.router.event.EventDispatcher;
+import ru.dimension.ui.router.listener.ProfileStartStopListener;
 import ru.dimension.ui.view.table.ModelRowMapper;
 import ru.dimension.ui.view.table.row.Rows.ColumnRow;
 import ru.dimension.ui.view.table.row.Rows.MetricRow;
@@ -33,22 +35,56 @@ public class ModelPresenter {
   private final MessageBroker broker = MessageBroker.getInstance();
 
   private ProfileTaskQueryKey currentKey;
+  private ProfileTaskQueryKey lastManageKey;
 
   public ModelPresenter(MessageBroker.Component component,
                         ModelModel model,
-                        ModelView view) {
+                        ModelView view,
+                        EventDispatcher eventDispatcher) {
     this.component = component;
     this.model = model;
     this.view = view;
 
     this.view.setColumnToggleListener(this::handleColumnToggle);
     this.view.setMetricToggleListener(this::handleMetricToggle);
+    this.view.setNavigationActionListener(new ModelNavigationPanel.NodeActionListener() {
+      @Override
+      public void onStart(ModelNavigationPanel.Target target) {
+        sendManageAction(Action.START_PROFILE, target);
+      }
+
+      @Override
+      public void onStop(ModelNavigationPanel.Target target) {
+        sendManageAction(Action.STOP_PROFILE, target);
+      }
+
+      @Override
+      public void onPreview(ModelNavigationPanel.Target target) {
+        sendManageAction(Action.PREVIEW_PROFILE, target);
+      }
+    });
+
+    this.view.setNavigationProfileListener(this::handleProfileNodeSelection);
+    this.view.setNavigationManageListener(this::handleManageSync);
+
+    eventDispatcher.addProfileStartStopListener(new ProfileStartStopListener() {
+      @Override
+      public void fireOnStartOnWorkspaceProfileView(int profileId) {
+        SwingUtilities.invokeLater(() -> handleProfileRunStatus(profileId, true));
+      }
+
+      @Override
+      public void fireOnStopOnWorkspaceProfileView(int profileId) {
+        SwingUtilities.invokeLater(() -> handleProfileRunStatus(profileId, false));
+      }
+    });
   }
 
   public void initializeModel() {
+    view.reloadNavigation(model.getProfileManager());
     List<ProfileInfo> profiles = model.getProfileManager().getProfileInfoList();
     view.getProfileTable().setItems(ModelRowMapper.mapProfiles(profiles));
-    view.selectFirstProfileRow();
+    view.clearAllSelections();
   }
 
   public void initializePartialModel() {
@@ -67,6 +103,7 @@ public class ModelPresenter {
       allRows.addAll(newRows);
       view.getProfileTable().setItems(allRows);
     }
+    view.reloadNavigation(model.getProfileManager());
   }
 
   public void handleProfileRemoval(int profileId) {
@@ -87,6 +124,7 @@ public class ModelPresenter {
           .filter(r -> r.getId() != profileId)
           .collect(Collectors.toList());
       view.getProfileTable().setItems(updated);
+      view.reloadNavigation(model.getProfileManager());
     }
   }
 
@@ -138,11 +176,7 @@ public class ModelPresenter {
 
     view.selectFirstDetailsRows();
 
-    broker.sendMessage(Message.builder()
-                           .destination(Destination.withDefault(component, Module.MANAGE))
-                           .action(Action.SET_PROFILE_TASK_QUERY_KEY)
-                           .parameter("key", currentKey)
-                           .build());
+    sendKeyToManage(currentKey);
   }
 
   public void handleMetadataColumnsUpdate(int queryId, String queryName, List<CProfile> columns) {
@@ -193,9 +227,14 @@ public class ModelPresenter {
   }
 
   public void handleQueryListUpdate(int taskId) {
+    view.reloadNavigation(model.getProfileManager());
     view.getTaskTable().selectedItem()
         .filter(task -> task.getId() == taskId)
         .ifPresent(task -> handleTaskSelection(taskId));
+  }
+
+  public void handleProfileRunStatus(int profileId, boolean running) {
+    view.setNavigationProfileRunning(profileId, running);
   }
 
   public void handleExternalChartRemoval(ProfileTaskQueryKey key, CProfile cProfile) {
@@ -288,5 +327,66 @@ public class ModelPresenter {
                            .parameter("key", key)
                            .parameter("metric", metric)
                            .build());
+  }
+
+  private void sendManageAction(Action action, ModelNavigationPanel.Target target) {
+    ProfileTaskQueryKey key = new ProfileTaskQueryKey(target.profileId(), target.taskId(), target.queryId());
+    broker.sendMessage(Message.builder()
+                           .destination(Destination.withDefault(component, Module.MANAGE))
+                           .action(action)
+                           .parameter("key", key)
+                           .build());
+  }
+
+  private void handleProfileNodeSelection(ModelNavigationPanel.Target target) {
+    ProfileTaskQueryKey key;
+    if (currentKey != null && currentKey.getProfileId() == target.profileId()) {
+      key = currentKey;
+    } else {
+      key = resolveFirstQueryKey(target.profileId());
+    }
+    if (key == null) {
+      return;
+    }
+
+    sendKeyToManage(key);
+  }
+
+  private void handleManageSync(ModelNavigationPanel.Target target) {
+    if (target.profileId() < 0 || target.taskId() < 0 || target.queryId() < 0) {
+      return;
+    }
+    sendKeyToManage(new ProfileTaskQueryKey(target.profileId(), target.taskId(), target.queryId()));
+  }
+
+  private void sendKeyToManage(ProfileTaskQueryKey key) {
+    if (key.equals(lastManageKey)) {
+      return;
+    }
+    lastManageKey = key;
+    broker.sendMessage(Message.builder()
+                           .destination(Destination.withDefault(component, Module.MANAGE))
+                           .action(Action.SET_PROFILE_TASK_QUERY_KEY)
+                           .parameter("key", key)
+                           .build());
+  }
+
+  private ProfileTaskQueryKey resolveFirstQueryKey(int profileId) {
+    ProfileInfo profileInfo = model.getProfileManager().getProfileInfoById(profileId);
+    if (profileInfo == null || profileInfo.getTaskInfoList() == null) {
+      return null;
+    }
+    for (int taskId : profileInfo.getTaskInfoList()) {
+      TaskInfo taskInfo = model.getProfileManager().getTaskInfoById(taskId);
+      if (taskInfo == null || taskInfo.getQueryInfoList() == null) {
+        continue;
+      }
+      for (int queryId : taskInfo.getQueryInfoList()) {
+        if (model.getProfileManager().getQueryInfoById(queryId) != null) {
+          return new ProfileTaskQueryKey(profileId, taskId, queryId);
+        }
+      }
+    }
+    return null;
   }
 }

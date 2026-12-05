@@ -79,6 +79,11 @@ public class HttpResponseFetcherImpl implements HttpResponseFetcher {
         return "";
       }
 
+      if (response.getEntity() == null) {
+        log.error("HTTP response has no entity (status {})", statusCode);
+        return "";
+      }
+
       return EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
     } catch (ClientProtocolException e1) {
       log.error("Client Protocol Exception: {}, Message: {}", e1.getClass().getSimpleName(), CommonUtil.getMessageFromThrowable(e1));

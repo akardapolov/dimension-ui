@@ -2,6 +2,7 @@ package ru.dimension.ui.view.table.icon;
 
 import java.awt.Color;
 import java.util.function.Function;
+import javax.swing.Icon;
 import ru.dimension.db.metadata.DTGroup;
 import ru.dimension.db.metadata.DataType;
 import ru.dimension.db.model.profile.CProfile;
@@ -43,6 +44,10 @@ public class ModelIconProviders {
   private static final Color DESIGN_COLOR  = new Color(0x8B5CF6);
   private static final Color METRIC_COLOR  = new Color(0x10B981);
 
+  private static final Icon PROFILE_ICON = new VectorIcons.Profile(PROFILE_COLOR);
+  private static final Icon TASK_ICON    = new VectorIcons.Task(TASK_COLOR);
+  private static final Icon QUERY_ICON   = new VectorIcons.Query(QUERY_COLOR);
+
   private static final RowIconProvider.RowIcon DEFAULT_ROW_ICON =
       new RowIconProvider.RowIcon(new DTGroupIcon(null), null);
 
@@ -50,6 +55,18 @@ public class ModelIconProviders {
       new RowIconProvider.RowIcon(new DBTypeIcon(null), "Database Connection");
 
   private ModelIconProviders() {}
+
+  public static Icon profileIcon() {
+    return PROFILE_ICON;
+  }
+
+  public static Icon taskIcon() {
+    return TASK_ICON;
+  }
+
+  public static Icon queryIcon() {
+    return QUERY_ICON;
+  }
 
   public static RowIconProvider<DesignRow> forDesignRow() {
     return row -> new RowIconProvider.RowIcon(
@@ -357,6 +374,7 @@ public class ModelIconProviders {
       case SQLITE -> "SQLite";
       case HTTP -> "HTTP/REST API";
       case JMX -> "Java Monitoring (JMX)";
+      case OS -> "Operating System";
       case UNKNOWN -> "Unknown Database";
     };
   }

@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import jakarta.inject.Inject;
@@ -25,48 +24,100 @@ public class ExporterParser {
       Map.Entry<MetricFamily, List<Map.Entry<String, Double>>> entry = parse(block);
       MetricFamily mf = entry.getKey();
       if (mf.getName() != null) {
-        metricKeyValue.put(mf.getName(), entry.getValue());
+        metricKeyValue.merge(mf.getName(), entry.getValue(), (existing, add) -> {
+          existing.addAll(add);
+          return existing;
+        });
       }
     });
     return metricKeyValue;
   }
 
   public Map<String, MetricFamily> textToMetric(String resp) {
-    Map<String, MetricFamily> metricMap = new ConcurrentHashMap<>(10);
+    Map<String, MetricFamily> metricMap = new LinkedHashMap<>();
     parsePrometheusBlocks(resp).forEach(block -> {
       MetricFamily metricFamily = parse(block).getKey();
       if (metricFamily.getName() != null) {
-        metricMap.put(metricFamily.getName(), metricFamily);
+        metricMap.merge(metricFamily.getName(), metricFamily, (existing, add) -> {
+          if (existing.getHelp() == null) {
+            existing.setHelp(add.getHelp());
+          }
+          if (existing.getMetricType() == null) {
+            existing.setMetricType(add.getMetricType());
+          }
+          if (existing.getMetricList() == null) {
+            existing.setMetricList(add.getMetricList());
+          } else if (add.getMetricList() != null) {
+            existing.getMetricList().addAll(add.getMetricList());
+          }
+          return existing;
+        });
       }
     });
     return metricMap;
   }
 
-  /**
-   * Split exposition text into blocks. Block can start with # TYPE or # HELP.
-   */
   public static List<String> parsePrometheusBlocks(String prometheusData) {
     if (prometheusData == null || prometheusData.isBlank()) {
       return List.of();
     }
 
     List<String> blocks = new ArrayList<>();
+    StringBuilder current = null;
+    boolean inFamily = false;
+    boolean sawSample = false;
 
-    // Start at "# HELP" or "# TYPE" and consume until next "# HELP/# TYPE" or EOF
-    Pattern pattern = Pattern.compile(
-        "(?ms)(^#\\s+(?:HELP|TYPE)\\b.*?)(?=^#\\s+(?:HELP|TYPE)\\b|\\z)"
-    );
-    Matcher matcher = pattern.matcher(prometheusData);
+    for (String raw : prometheusData.lines().toList()) {
+      String line = raw == null ? "" : raw.trim();
+      if (line.isEmpty()) {
+        continue;
+      }
 
-    while (matcher.find()) {
-      blocks.add(matcher.group(1).trim());
+      if (line.startsWith("# HELP ")) {
+        if (current != null) {
+          blocks.add(current.toString().trim());
+        }
+        current = new StringBuilder(line);
+        inFamily = true;
+        sawSample = false;
+      } else if (line.startsWith("# TYPE ")) {
+        if (current != null && inFamily && !sawSample) {
+          current.append('\n').append(line);
+        } else {
+          if (current != null) {
+            blocks.add(current.toString().trim());
+          }
+          current = new StringBuilder(line);
+          inFamily = true;
+          sawSample = false;
+        }
+      } else if (line.startsWith("#")) {
+        if (current != null && inFamily) {
+          current.append('\n').append(line);
+        }
+      } else {
+        if (current != null && inFamily) {
+          current.append('\n').append(line);
+          sawSample = true;
+        } else {
+          if (current != null) {
+            blocks.add(current.toString().trim());
+          }
+          current = new StringBuilder(line);
+          sawSample = true;
+        }
+      }
+    }
+
+    if (current != null) {
+      blocks.add(current.toString().trim());
     }
 
     return blocks;
   }
 
   public Map.Entry<MetricFamily, List<Map.Entry<String, Double>>> parse(String prometheusData) {
-    List<String> lines = prometheusData == null ? List.of() : prometheusData.lines().toList();
+    List<String> lines = prometheusData == null ? List.<String>of() : prometheusData.lines().toList();
 
     MetricFamily metricFamily = new MetricFamily();
     List<Map.Entry<String, Double>> metricKeyValueList = new ArrayList<>();
@@ -77,7 +128,6 @@ public class ExporterParser {
       if (line.isEmpty()) continue;
 
       if (line.startsWith("# HELP ")) {
-        // "# HELP <name> <help text...>"
         String[] parts = line.split("\\s+", 4);
         if (parts.length >= 3) {
           String name = parts[2];
@@ -91,11 +141,10 @@ public class ExporterParser {
       }
 
       if (line.startsWith("# TYPE ")) {
-        // "# TYPE <name> <type>"
         String[] parts = line.split("\\s+", 4);
         if (parts.length >= 4) {
           String name = parts[2];
-          MetricType type = MetricType.getType(parts[3].toLowerCase());
+          MetricType type = MetricType.getType(parts[3].trim().toLowerCase());
           metricFamily.setName(name);
           metricFamily.setMetricType(type != null ? type : MetricType.UNTYPED);
         }
@@ -103,19 +152,22 @@ public class ExporterParser {
       }
 
       if (line.startsWith("#")) {
-        continue; // ignore other comments
+        continue;
       }
 
-      // Sample line
-      if (line.matches("^[a-zA-Z_][a-zA-Z0-9_]*.*")) {
-        Map.Entry<String, Double> kv = getKeyAndValueFromMetricLine(line);
+      if (line.matches("^[a-zA-Z_:][a-zA-Z0-9_:]*.*")) {
+        Map.Entry<String, Double> kv;
+        try {
+          kv = getKeyAndValueFromMetricLine(line);
+        } catch (IllegalArgumentException e) {
+          log.warn("Skip invalid metric sample line: {} ({})", line, e.getMessage());
+          continue;
+        }
         metricKeyValueList.add(kv);
 
-        // If type missing in this block, do not crash
         if (metricFamily.getMetricType() == null) {
           metricFamily.setMetricType(MetricType.UNTYPED);
         }
-        // If name missing, infer from key (before '{')
         if (metricFamily.getName() == null) {
           metricFamily.setName(getBaseMetricName(kv.getKey()));
         }
@@ -133,7 +185,6 @@ public class ExporterParser {
                                               MetricFamily metricFamily) {
     MetricFamily.Metric metric = new MetricFamily.Metric();
 
-    // Match for name and optional labels: name{...}
     Pattern pattern = Pattern.compile("([^{}]+)\\{(.*?)}");
     Matcher matcher = pattern.matcher(metricKeyValue.getKey());
 
@@ -148,12 +199,6 @@ public class ExporterParser {
     return metric;
   }
 
-  /**
-   * IMPORTANT: label values may contain spaces => cannot split whole line by whitespace.
-   * We split "key" from "value [timestamp]" by:
-   * - if there is '}', key ends at last '}' + 1
-   * - else key ends at first whitespace
-   */
   private Map.Entry<String, Double> getKeyAndValueFromMetricLine(String line) {
     String s = line.trim();
 
@@ -169,12 +214,11 @@ public class ExporterParser {
     }
 
     String key = s.substring(0, keyEnd).trim();
-    String tail = s.substring(keyEnd).trim(); // "<value> [timestamp]"
+    String tail = s.substring(keyEnd).trim();
     if (tail.isEmpty()) {
       throw new IllegalArgumentException("Invalid metric sample line (no value): " + line);
     }
 
-    // tail should start with value token; timestamp (if present) comes after it
     String[] tailTokens = tail.split("\\s+");
     String valueToken = tailTokens[0];
 
@@ -209,17 +253,84 @@ public class ExporterParser {
       return labels;
     }
 
-    String[] labelPairs = labelsPart.split(",");
-    for (String pair : labelPairs) {
-      String[] keyValue = pair.split("=", 2);
-      if (keyValue.length != 2) continue;
+    int i = 0;
+    int n = labelsPart.length();
 
-      MetricFamily.Label label = new MetricFamily.Label();
-      label.setName(keyValue[0].trim());
-      label.setValue(keyValue[1].replaceAll("\"", "").trim());
-      labels.add(label);
+    while (i < n) {
+      while (i < n && (Character.isWhitespace(labelsPart.charAt(i)) || labelsPart.charAt(i) == ',')) {
+        i++;
+      }
+      if (i >= n) {
+        break;
+      }
+
+      int eq = labelsPart.indexOf('=', i);
+      if (eq < 0) {
+        break;
+      }
+      String name = labelsPart.substring(i, eq).trim();
+      i = eq + 1;
+
+      while (i < n && Character.isWhitespace(labelsPart.charAt(i))) {
+        i++;
+      }
+
+      if (i >= n) {
+        break;
+      }
+
+      if (labelsPart.charAt(i) != '"') {
+        int comma = labelsPart.indexOf(',', i);
+        int end = comma < 0 ? n : comma;
+        if (!name.isEmpty() && end > i) {
+          labels.add(newLabel(name, labelsPart.substring(i, end).trim()));
+        }
+        i = comma < 0 ? n : comma + 1;
+        continue;
+      }
+
+      i++;
+      StringBuilder value = new StringBuilder();
+      boolean closed = false;
+      while (i < n) {
+        char c = labelsPart.charAt(i);
+        if (c == '\\' && i + 1 < n) {
+          char next = labelsPart.charAt(i + 1);
+          value.append(unescape(next));
+          i += 2;
+        } else if (c == '"') {
+          i++;
+          closed = true;
+          break;
+        } else {
+          value.append(c);
+          i++;
+        }
+      }
+
+      if (!name.isEmpty() && closed) {
+        labels.add(newLabel(name, value.toString()));
+      }
     }
+
     return labels;
+  }
+
+  private static char unescape(char escaped) {
+    return switch (escaped) {
+      case 'n' -> '\n';
+      case 't' -> '\t';
+      case '\\' -> '\\';
+      case '"' -> '"';
+      default -> escaped;
+    };
+  }
+
+  private static MetricFamily.Label newLabel(String name, String value) {
+    MetricFamily.Label label = new MetricFamily.Label();
+    label.setName(name);
+    label.setValue(value);
+    return label;
   }
 
   private void setMetricTypeAndValue(MetricFamily metricFamily,
@@ -253,7 +364,7 @@ public class ExporterParser {
         metric.setUntyped(untyped);
       }
       case SUMMARY, HISTOGRAM -> {
-        log.warn("SUMMARY/HISTOGRAM not fully supported yet. Storing as GAUGE.");
+        log.debug("SUMMARY/HISTOGRAM not fully supported yet. Storing as GAUGE.");
         MetricFamily.Gauge gauge = new MetricFamily.Gauge();
         gauge.setValue(value);
         metric.setGauge(gauge);

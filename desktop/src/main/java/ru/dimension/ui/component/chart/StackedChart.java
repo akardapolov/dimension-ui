@@ -105,7 +105,7 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
   @Setter
   private boolean selectionWheelEnabled = true;
 
-  private static final int DEFAULT_LEGEND_FIXED_WIDTH = 150;
+  private static final int DEFAULT_LEGEND_FIXED_WIDTH = new ChartUISettings().getLegendFixedWidth();
 
   private int legendFixedWidth = DEFAULT_LEGEND_FIXED_WIDTH;
 
@@ -120,7 +120,7 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
 
   private static final int PLOT_DIMMED_ALPHA = 90;
 
-  private boolean legendFixedSize = false;
+  private boolean legendFixedSize = new ChartUISettings().isLegendFixedSize();
 
   private LegendItemSource fixedLegendItemSource;
 
@@ -151,6 +151,8 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
   private Double selDomainEnd = null;
 
   private volatile String hoveredSeriesKey = null;
+
+  private ChartUISettings lastSettings;
 
   public StackedChart(ChartPanel chartPanel,
                       ColorHelper colorHelper) {
@@ -409,6 +411,7 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
     } else {
       domainAxis.setLabelInfo(info);
       this.xyPlot.setDomainAxis(domainAxis);
+      applyAxisSettings(this.lastSettings);
     }
   }
 
@@ -528,6 +531,8 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
     if (settings == null) {
       return;
     }
+
+    this.lastSettings = settings;
 
     ValueAxis rangeAxis = this.xyPlot.getRangeAxis();
     if (rangeAxis instanceof NumberAxis numberAxis) {

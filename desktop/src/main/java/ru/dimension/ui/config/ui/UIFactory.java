@@ -40,6 +40,7 @@ import ru.dimension.ui.view.panel.template.TaskSectionPanel;
 import ru.dimension.ui.view.panel.template.TemplateDetailsPanel;
 import ru.dimension.ui.view.panel.template.TemplateEditDialog;
 import ru.dimension.ui.view.tab.ConfigTab;
+import ru.dimension.ui.view.table.RowPickActions;
 import ru.dimension.ui.view.table.icon.ModelIconProviders;
 import ru.dimension.ui.view.table.icon.VectorIcons;
 import ru.dimension.ui.view.table.row.Rows.ConnectionTemplateRow;
@@ -51,7 +52,6 @@ import ru.dimension.ui.view.table.row.Rows.TemplateTaskRow;
 
 public final class UIFactory {
 
-  /** Тот же цвет, что используется для иконки метрик в TTTable-колонках (ModelIconProviders). */
   private static final Color METRIC_ICON_COLOR = new Color(0x10, 0xB9, 0x81);
 
   private UIFactory() {
@@ -126,11 +126,6 @@ public final class UIFactory {
         .build();
   }
 
-  /**
-   * Общий стиль для TT-таблиц верхнего уровня шаблонов (Task/Connection/Query/Metrics
-   * превью). Делегирует в {@link GUIHelper#applyStandardTableStyle(JTable)} — тот же
-   * контраст текста/темы, что и во всех остальных таблицах приложения.
-   */
   private static void configureStandardJXTable(JXTable table) {
     GUIHelper.applyStandardTableStyle(table);
     table.getTableHeader().setVisible(true);
@@ -268,6 +263,8 @@ public final class UIFactory {
             .build()
     );
 
+    RowPickActions.install(tt, "dimension", MetadataRow::isDimension);
+
     JXTable table = tt.table();
     GUIHelper.applyStandardTableStyle(table);
     table.setEditable(true);
@@ -334,8 +331,6 @@ public final class UIFactory {
       col.setMaxWidth(80);
     }
 
-    // Визуальная метка строки: иконка метрики у колонки Name (после скрытия
-    // ID-колонки колонка Name становится нулевой в column model).
     if (table.getColumnCount() > 0) {
       table.getColumnModel().getColumn(0).setCellRenderer(
           GUIHelper.getIconTruncatingRenderer(new VectorIcons.Metric(METRIC_ICON_COLOR), 30));
@@ -416,12 +411,6 @@ public final class UIFactory {
     );
   }
 
-  /**
-   * TTTable — generic-класс, но из-за type erasure в реестре он хранится как
-   * raw TTTable.class + имя. Поэтому получаем его через raw-тип и
-   * приводим с unchecked cast — так же, как это сделано для всех остальных
-   * TTTable-полей, инжектируемых через @Named в презентерах/вью.
-   */
   @SuppressWarnings("unchecked")
   public static TemplateDetailsPanel createTemplateDetailsPanel() {
     TTTable<TemplateQueryRow, JXTable> queryPreviewTable =

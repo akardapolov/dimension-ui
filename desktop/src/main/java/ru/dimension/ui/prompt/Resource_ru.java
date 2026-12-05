@@ -19,6 +19,8 @@ public class Resource_ru extends ListResourceBundle {
           {"cDriver", "Драйвер"},
           {"cJmxURL", "JMX host:port или service:jmx url, пусто — локальная JVM"},
           {"cJmxHint", "Пустой URL — мониторинг JVM этого приложения (локальный режим). Учётные данные удалённого подключения передаются без шифрования (без SSL)"},
+          {"cOsURL", "host:port для удалённого сбора по SSH, пусто — локальная машина"},
+          {"cOsHint", "Пустой URL — сбор CPU, памяти, swap и процессов этой машины. Удалённый сбор по SSH пока не доступен"},
           {"qName", "Имя запроса"},
           {"qDesc", "Описание запроса"},
           {"qSqlText", "Текст SQl"},

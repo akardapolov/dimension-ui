@@ -27,19 +27,8 @@ import ru.dimension.ui.model.validation.ValidationIssue;
 import ru.dimension.ui.model.validation.ValidationSection;
 import ru.dimension.ui.view.table.icon.VectorIcons;
 
-/**
- * Таблица запросов шаблона. Вместо прежнего редактируемого столбца
- * "Description" — столбец "Edit" с кнопкой, открывающей отдельный JDialog
- * {@link QueryDetailDialog} с детализацией: имя (редактируемое, "вживую"
- * обновляет ячейку таблицы и подсвечивается при дубликате), режим сбора
- * данных (read-only), описание и текст запроса. Description/Text/GatherMode
- * не хранятся в видимых столбцах таблицы — они держатся во внутренних
- * списках этой панели и забираются наружу через {@link #applyTo(TemplateDraft)}
- * / {@link #getQueryText(int)}.
- */
 public class QueriesSectionPanel extends javax.swing.JPanel {
 
-  /** Тот же цвет, что используется для иконки Query в TTTable-колонках (ModelIconProviders). */
   private static final Color QUERY_ICON_COLOR = new Color(0xEF, 0x44, 0x44);
 
   private final JXTableCase tableCase;
@@ -50,7 +39,6 @@ public class QueriesSectionPanel extends javax.swing.JPanel {
   private final List<String> gatherDataModes = new ArrayList<>();
   private final List<Integer> sourceQueryIds = new ArrayList<>();
 
-  /** Создаётся лениво при первом клике на Edit — owner берём из реального окна-предка. */
   private QueryDetailDialog detailDialog;
   private Integer openRow = null;
 
@@ -67,8 +55,6 @@ public class QueriesSectionPanel extends javax.swing.JPanel {
     add(new JXTitledSeparator("Queries"), BorderLayout.NORTH);
     add(tableCase.getJScrollPane(), BorderLayout.CENTER);
 
-    // Если в данный момент открыт детализирующий диалог для строки row и имя
-    // поменяли ПРЯМО в таблице (не через диалог) — подтянуть новое имя в диалог.
     tableCase.getDefaultTableModel().addTableModelListener(e -> {
       if (suppressEvents || detailDialog == null) {
         return;
@@ -100,11 +86,6 @@ public class QueriesSectionPanel extends javax.swing.JPanel {
     tableCase.getDefaultTableModel().addTableModelListener(e -> onChange.run());
   }
 
-  /**
-   * @param queryTextBySourceId исходный текст запроса (из текущей конфигурации шаблона),
-   *                            ключ — id исходного Query. Нужен, чтобы было что показать
-   *                            в детализации запроса при первом открытии диалога.
-   */
   public void loadFrom(TemplateDraft draft, Map<Integer, String> queryTextBySourceId) {
     DefaultTableModel model = tableCase.getDefaultTableModel();
     suppressEvents = true;
@@ -141,7 +122,6 @@ public class QueriesSectionPanel extends javax.swing.JPanel {
     }
   }
 
-  /** Текущий (возможно отредактированный в детализации) текст запроса для указанной строки. */
   public String getQueryText(int row) {
     return row >= 0 && row < texts.size() ? texts.get(row) : "";
   }
@@ -197,7 +177,6 @@ public class QueriesSectionPanel extends javax.swing.JPanel {
                    });
   }
 
-  /** Имя меняется из диалога детализации — применяем как обычное пользовательское редактирование ячейки. */
   private void setQueryNameFromDialog(int row, String newName) {
     DefaultTableModel model = tableCase.getDefaultTableModel();
     if (!newName.equals(String.valueOf(model.getValueAt(row, 0)))) {
@@ -205,11 +184,6 @@ public class QueriesSectionPanel extends javax.swing.JPanel {
     }
   }
 
-  /**
-   * Description/Text не хранятся в самой модели таблицы (нет видимых столбцов под них),
-   * поэтому для срабатывания общего onChange (пересчёт валидации/preview) дёргаем
-   * безобидное fireTableCellUpdated по служебному столбцу "Edit".
-   */
   private void fireTableRowTouched(int row) {
     tableCase.getDefaultTableModel().fireTableCellUpdated(row, 1);
   }
@@ -217,7 +191,6 @@ public class QueriesSectionPanel extends javax.swing.JPanel {
   private class StatusAwareRenderer extends DefaultTableCellRenderer {
 
     StatusAwareRenderer() {
-      // Визуальная метка строки — та же иконка, что и у запросов в превью шаблона.
       setIcon(new VectorIcons.Query(QUERY_ICON_COLOR));
       setIconTextGap(6);
     }
@@ -229,12 +202,9 @@ public class QueriesSectionPanel extends javax.swing.JPanel {
       int modelRow = table.convertRowIndexToModel(row);
       ValidationIssue issue = rowIssues.get(modelRow);
       if (issue != null) {
-        // Красный цвет не используется нигде — всегда жёлтая подсветка.
         setForeground(FieldHighlighter.WARNING_COLOR);
         setToolTipText(issue.getMessage());
       } else {
-        // Цвет текста берём из текущей темы — раньше здесь был захардкожен
-        // Color.BLACK, из-за чего на тёмной теме текст сливался с фоном.
         setForeground(GUIHelper.getTableTextColor());
         setToolTipText(null);
       }
@@ -267,14 +237,11 @@ public class QueriesSectionPanel extends javax.swing.JPanel {
     }
   }
 
-  /** Вызывается, когда пользователь вручную отредактировал ячейку Name прямо в таблице. */
   public void setOnQueryNameEdited(java.util.function.BiConsumer<Integer, String> handler) {
     tableCase.getDefaultTableModel().addTableModelListener(e -> {
       if (suppressEvents) {
         return;
       }
-      // Программная загрузка (loadFrom) добавляет строки через addRow -> INSERT,
-      // ручное редактирование ячейки -> UPDATE на конкретной строке/колонке.
       if (e.getType() == TableModelEvent.UPDATE
           && e.getColumn() == 0
           && e.getFirstRow() == e.getLastRow()
@@ -286,7 +253,6 @@ public class QueriesSectionPanel extends javax.swing.JPanel {
     });
   }
 
-  /** Программно подставить имя (авто-резолв дубликата) без повторного триггера. */
   public void setQueryNameSilently(int row, String name) {
     suppressEvents = true;
     try {

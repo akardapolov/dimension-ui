@@ -52,7 +52,6 @@ import ru.dimension.ui.view.table.row.Rows.TemplateQueryRow;
 @Singleton
 public class TemplatePresenter extends WindowAdapter implements TemplateListener {
 
-  /** Постфикс, который автоматически добавляется к именам, скопированным из шаблона. */
   private static final String COPY_SUFFIX = "_copied";
 
   private final TemplateView templateView;
@@ -72,13 +71,6 @@ public class TemplatePresenter extends WindowAdapter implements TemplateListener
   private Connection sourceConnection;
   private List<ValidationIssue> lastIssues = Collections.emptyList();
 
-  /**
-   * true — идёт программная загрузка значений в панели (loadFrom подряд для
-   * Profile/Task/Connection/Queries). Пока флаг включён, syncAndValidate()
-   * не выполняется, чтобы панели, ещё не дождавшиеся своего loadFrom(),
-   * не затёрли currentDraft своими СТАРЫМИ значениями (баг "эффект памяти"
-   * между открытиями разных шаблонов).
-   */
   private boolean loadingDraft = false;
 
   @Inject
@@ -166,13 +158,10 @@ public class TemplatePresenter extends WindowAdapter implements TemplateListener
     editDialog.getConnectionPanel().setOnChange(onChange);
     editDialog.getQueriesPanel().setOnChange(onChange);
 
-    // Fallback — ручное применение подсказки по клику.
     editDialog.getProfilePanel().getProfileNameField().setOnApplySuggestion(v -> syncAndValidate());
     editDialog.getTaskPanel().getTaskNameField().setOnApplySuggestion(v -> syncAndValidate());
     editDialog.getConnectionPanel().getConnNameField().setOnApplySuggestion(v -> syncAndValidate());
 
-    // Авто-резолв дубликатов: срабатывает сам после паузы в наборе текста,
-    // только если поле реально редактировал пользователь (приоритетная задача).
     editDialog.getProfilePanel().getProfileNameField()
         .setOnUserPause(() -> autoResolveFieldDuplicate(ValidationSection.PROFILE, "profile.name",
                                                         editDialog.getProfilePanel().getProfileNameField()));
@@ -247,24 +236,15 @@ public class TemplatePresenter extends WindowAdapter implements TemplateListener
     }
   }
 
-  // ----- edit lifecycle (отдельный JDialog) -----
-
   private void startEdit(TemplateTreeItem item) {
     this.sourceTask = item.getTask();
     this.sourceConnection = item.getConnection();
     this.currentDraft = buildDraft(sourceTask, sourceConnection);
 
-    // Исходные тексты запросов шаблона (по id исходного Query) — нужны панели
-    // Queries, чтобы было что показать в детализации запроса (QueryDetailDialog)
-    // при первом открытии, пока пользователь ещё ничего не редактировал.
     Map<Integer, String> queryTextBySourceId = templateManager.getConfigList(Query.class).stream()
         .filter(q -> sourceTask.getQueryList().contains(q.getId()))
         .collect(Collectors.toMap(Query::getId, Query::getText));
 
-    // Важно: пока все панели последовательно не загружены свежим драфтом,
-    // блокируем их onChange -> syncAndValidate(), иначе панели, до которых
-    // loadFrom() ещё не дошёл, применят к currentDraft СТАРЫЕ значения
-    // (оставшиеся в полях от прошлого открытого шаблона).
     loadingDraft = true;
     try {
       editDialog.getProfilePanel().loadFrom(currentDraft);
@@ -307,6 +287,7 @@ public class TemplatePresenter extends WindowAdapter implements TemplateListener
     draft.setConnName(suggestCopiedName(connection.getName(), connNames));
     draft.setConnUrl(connection.getUrl());
     draft.setJmxLocalMode(connection.isJmxLocalMode());
+    draft.setOsLocalMode(connection.isOsLocalMode());
     draft.setConnUserName(connection.getUserName());
     draft.setConnJar(connection.getJar());
     draft.setConnDriver(connection.getDriver());
@@ -325,11 +306,6 @@ public class TemplatePresenter extends WindowAdapter implements TemplateListener
     return draft;
   }
 
-  /**
-   * Автоматически формирует имя-копию с постфиксом "_copied", чтобы оператору
-   * не приходилось вручную придумывать Name для Profile/Task/Connection/Query.
-   * При повторном конфликте добавляется числовой суффикс: "_copied2", "_copied3"...
-   */
   private String suggestCopiedName(String baseName, Set<String> existingLowerNames) {
     String base = baseName == null ? "" : baseName.trim();
     String candidate = base + COPY_SUFFIX;
@@ -395,8 +371,6 @@ public class TemplatePresenter extends WindowAdapter implements TemplateListener
       newQuery.setName(qd.getName());
       newQuery.setDescription(qd.getDescription());
 
-      // Текст запроса мог быть отредактирован в детализации (QueryDetailDialog) —
-      // берём актуальную версию из панели, а не только исходный текст шаблона.
       String editedText = editDialog.getQueriesPanel().getQueryText(i);
       if (editedText != null && !editedText.isBlank()) {
         newQuery.setText(editedText);
@@ -436,6 +410,14 @@ public class TemplatePresenter extends WindowAdapter implements TemplateListener
         newConnection.setPassword(encryptDecrypt.encrypt(jmxPwdStr));
       } finally {
         java.util.Arrays.fill(jmxPwd, '0');
+      }
+    } else if (type == ConnectionType.OS) {
+      char[] osPwd = editDialog.getConnectionPanel().getOsPasswordChars();
+      try {
+        String osPwdStr = String.valueOf(osPwd);
+        newConnection.setPassword(encryptDecrypt.encrypt(osPwdStr));
+      } finally {
+        java.util.Arrays.fill(osPwd, '0');
       }
     } else {
       char[] jdbcPwd = editDialog.getConnectionPanel().getJdbcPasswordChars();
@@ -490,44 +472,14 @@ public class TemplatePresenter extends WindowAdapter implements TemplateListener
     return copy;
   }
 
-  /**
-   * Клонирует Connection через {@link #shallowCopy(Object)}, чтобы ВСЕ поля
-   * класса (включая те, что появятся в будущем) переносились автоматически,
-   * а не перечислялись руками. После клонирования вызывающий код явно
-   * перезаписывает нужные поля (id/name/url/...) — это нормально и ожидаемо.
-   * <p>
-   * Если у {@link Connection} есть Lombok {@code @Builder(toBuilder = true)},
-   * предпочтительнее заменить этот метод на {@code source.toBuilder().build()}.
-   */
   private Connection cloneConnection(Connection source) {
     return shallowCopy(source);
   }
 
-  /**
-   * Клонирует Task через {@link #shallowCopy(Object)} — см. комментарий к
-   * {@link #cloneConnection(Connection)}.
-   */
   private Task cloneTask(Task source) {
     return shallowCopy(source);
   }
 
-  /**
-   * Универсальный shallow-copy POJO через рефлексию: копирует значения ВСЕХ
-   * объявленных полей (включая унаследованные от родительских классов,
-   * кроме static) из {@code source} в новый экземпляр того же класса,
-   * созданный через no-args конструктор.
-   * <p>
-   * Это защищает от "хрупкого" ручного клонирования (как было раньше в
-   * cloneTask/cloneConnection), когда при добавлении нового поля в модель
-   * конфигурации его забывали перенести в клон — поле тихо терялось при
-   * сохранении шаблона в Configuration.
-   * <p>
-   * Ограничение: копирование shallow — вложенные объекты/коллекции
-   * копируются по ссылке, а не глубоко. Для текущих сценариев (Task,
-   * Connection) это безопасно, так как все мутируемые коллекции
-   * (например, queryList у Task) сразу перезаписываются новым значением
-   * после клонирования.
-   */
   @SuppressWarnings("unchecked")
   private <T> T shallowCopy(T source) {
     if (source == null) {

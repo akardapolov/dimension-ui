@@ -153,7 +153,8 @@ public class LaF {
       case TABLE_BACKGROUND -> {
         return switch (lafType) {
           case DEFAULT -> Color.white;
-          case LIGHT, DARK -> Color.lightGray;
+          case LIGHT -> new Color(255, 253, 248);
+          case DARK -> Color.lightGray;
         };
       }
       case TABLE_FONT -> {
@@ -172,6 +173,12 @@ public class LaF {
         return switch (lafType) {
           case DEFAULT, LIGHT -> Color.black;
           case DARK -> Color.white;
+        };
+      }
+      case TABLE_ROW_HOVER_PICK -> {
+        return switch (lafType) {
+          case DEFAULT, LIGHT -> new Color(0xFF, 0xEA, 0xB4);
+          case DARK -> new Color(0x6E, 0x5F, 0x3C);
         };
       }
       case RANGE_NOT_SELECTED_FONT_COLOR -> {

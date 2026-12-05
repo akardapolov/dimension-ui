@@ -121,7 +121,7 @@ public abstract class BaseUnitPresenter<V extends UnitView> implements UnitPrese
         chart.setChartUISettings(settingsList.get(0).getChartSettings());
       }
     } catch (Exception e) {
-      log.warn("Could not load UI settings for chart legend", e);
+      log.warn("Could not load UI settings for chart, defaults will be used", e);
     }
   }
 

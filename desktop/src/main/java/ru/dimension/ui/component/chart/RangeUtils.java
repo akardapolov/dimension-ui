@@ -10,24 +10,19 @@ import ru.dimension.ui.model.date.DateLocale;
 
 public class RangeUtils {
 
-  private static final int MIN5_SUBRANGE = 1000;  // 1 секунда
-  private static final int MIN10_SUBRANGE = 2000; // 2 секунды
-  private static final int MIN30_SUBRANGE = 6000; // 6 секунд
-  private static final int MIN60_SUBRANGE = 12000; // 12 секунд
+  private static final int MIN5_SUBRANGE = 1000;
+  private static final int MIN10_SUBRANGE = 2000;
+  private static final int MIN30_SUBRANGE = 6000;
+  private static final int MIN60_SUBRANGE = 12000;
 
   public static List<TimeRange> calculateRanges(long serverTimeMillis, int rangeMinutes) {
     List<TimeRange> ranges = new ArrayList<>();
 
-    // Вычисляем начало диапазона (currentTime - rangeMinutes)
     long rangeStart = serverTimeMillis - (rangeMinutes * 60 * 1000L);
-
-    // Округляем начало диапазона до целой минуты вниз
     rangeStart = (rangeStart / 60000) * 60000;
 
-    // Получаем размер поддиапазона для текущего диапазона
     int subRangeSize = getSubRangeSize(rangeMinutes);
 
-    // Генерируем поддиапазоны по минутам
     long currentSubRange = rangeStart;
     while (currentSubRange < serverTimeMillis) {
       long nextSubRange = currentSubRange + subRangeSize;

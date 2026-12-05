@@ -96,18 +96,25 @@
     mvn -version
     git --version 
     ``` 
-2. Приложение `Dimension-UI` зависит от `Dimension-DI` и `Dimension-DB`, которые должны быть установлены первыми:
+2. Приложение `Dimension-UI` зависит от `Dimension-DI`, `Dimension-DB` и `Dimension-TT`, которые должны быть установлены первыми. Их версии должны совпадать с ревизией проекта (`${revision}`), иначе сборка не будет работать:
 
     ```shell
     git clone <URL Dimension-DI>
     cd dimension-di
-    mvn clean install
+    mvn clean install -Drevision=26.11.2
     ```
     ```shell
     git clone <URL Dimension-DB>
     cd dimension-db
-    mvn clean install
+    mvn clean install -Drevision=26.11.2
     ```
+    ```shell
+    git clone <URL Dimension-TT>
+    cd dimension-tt
+    mvn clean install -Drevision=26.11.2
+    ```
+
+> **Примечание:** URL для клонирования доступны на страницах проектов. Откройте страницу проекта и скопируйте URL репозитория из раздела "Code" / "Клонировать".
 
 3. Загрузите исходный код приложения на ваш локальный компьютер с помощью Git:
 
@@ -125,6 +132,11 @@
 5. Выполните команду Maven для сборки исполняемого jar-файла с запуском тестов:
     ```shell
      mvn clean package
+    ```
+
+6. Для сборки с явным указанием версии (переопределение `${revision}` для этой сборки):
+    ```shell
+    mvn clean install -Drevision=26.11.2
     ```
 
 Исполняемый jar-файл со скриптами запуска в Windows/Linux будет в архиве `dimension-ui-<VERSION>.zip` по относительному пути desktop/target
@@ -200,6 +212,8 @@
   значение по умолчанию(при отображении данных детализации для stacked графиков). Внизу отображаются список всех метрик по данному запросу.
 
 ![Query metrics](media/config/query-metrics.png)
+
+Во всех таблицах с чекбоксами **Pick** строка под курсором мыши подсвечивается цветом наведения, отличным от цвета выделения строки. Клик в любом месте строки переключает её чекбокс **Pick**; клик по самому чекбоксу работает как обычно.
 
 В интерфейсе приложения доступны два режима: **Просмотр** и **Редактирование** данных.
 

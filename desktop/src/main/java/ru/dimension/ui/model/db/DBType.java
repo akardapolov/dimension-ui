@@ -11,6 +11,7 @@ public enum DBType {
   SQLITE("sqlite", "SELECT date('now')"),
   HTTP("https?://", ""),
   JMX("service:jmx", ""),
+  OS("", ""),
   UNKNOWN("", "");
 
   private final String urlPattern;

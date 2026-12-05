@@ -66,6 +66,7 @@ import ru.dimension.ui.model.info.TableInfo;
 import ru.dimension.ui.model.view.SeriesType;
 import ru.dimension.ui.state.ChartKey;
 import ru.dimension.ui.view.detail.GanttCommon;
+import ru.dimension.ui.view.table.RowPickActions;
 
 @Log4j2
 public class GanttPopupPanel extends GanttCommon {
@@ -181,6 +182,8 @@ public class GanttPopupPanel extends GanttCommon {
       }
 
       topPickEditor.addCellEditorListener(new TopCheckboxListener(jxTable, cProfile, filterSelectedMap));
+
+      RowPickActions.installViaCellEditor(jxTable, 2);
     }
 
     return jxTable;

@@ -37,6 +37,7 @@ import ru.dimension.tt.swingx.JXTableTables;
 import ru.dimension.ui.laf.LaF;
 import ru.dimension.ui.laf.LafColorGroup;
 import ru.dimension.ui.model.type.ConnectionStatus;
+import ru.dimension.ui.view.table.RowPickActions;
 import ru.dimension.ui.view.table.icon.ModelIconProviders;
 import ru.dimension.ui.view.table.renderer.ConnectionStatusCellRenderer;
 import ru.dimension.ui.view.table.row.Rows.ColumnRow;
@@ -201,6 +202,7 @@ public class AdHocModelView extends JPanel {
             .build()
     );
 
+    RowPickActions.install(tt, EntityRow::isPick);
     configureEntityTable(tt.table());
     return tt;
   }
@@ -215,6 +217,7 @@ public class AdHocModelView extends JPanel {
             .build()
     );
 
+    RowPickActions.install(tt, EntityRow::isPick);
     configureEntityTable(tt.table());
     return tt;
   }
@@ -265,6 +268,8 @@ public class AdHocModelView extends JPanel {
             .rowIconInColumn("name")
             .build()
     );
+
+    RowPickActions.install(tt, ColumnRow::isPick);
 
     JXTable table = tt.table();
     table.setShowVerticalLines(true);

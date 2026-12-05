@@ -34,7 +34,7 @@ public class ConfigurationManagerImpl implements ConfigurationManager {
       saveEmptyConfigToFileIfNotExist(Profile.class);
       saveEmptyConfigToFileIfNotExist(Table.class);
       saveEmptyConfigToFileIfNotExist(ColorProfile.class);
-      saveEmptyConfigToFileIfNotExist(UISettings.class);
+      saveEmptyConfigToFileIfNotExist(UISettings.class, new UISettings());
     } catch (IOException e) {
       log.catching(e);
       throw new RuntimeException(e);
@@ -42,8 +42,15 @@ public class ConfigurationManagerImpl implements ConfigurationManager {
   }
 
   private <T> void saveEmptyConfigToFileIfNotExist(Class<T> clazz) throws IOException {
+    saveEmptyConfigToFileIfNotExist(clazz, null);
+  }
+
+  private <T> void saveEmptyConfigToFileIfNotExist(Class<T> clazz, T defaultEntity) throws IOException {
     if (getConfigList(clazz).stream().findAny().isEmpty()) {
       gsonHelper.createConfigDir(clazz);
+      if (defaultEntity != null) {
+        gsonHelper.add(defaultEntity, clazz);
+      }
     }
   }
 

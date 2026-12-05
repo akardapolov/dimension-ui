@@ -14,13 +14,8 @@ import ru.dimension.ui.model.type.ConnectionType;
 import ru.dimension.ui.view.panel.config.connection.MethodRadioButtonPanel;
 import ru.dimension.ui.view.panel.config.connection.ParseRadioButtonPanel;
 
-/**
- * Read-only сводка подключения для правой панели обзора шаблона (Вариант 2).
- * Заменяет собой TemplateConnPanel / TemplateHTTPConnPanel / TemplateJmxConnPanel.
- */
 public class ConnectionSummaryPanel extends JPanel {
 
-  /** См. комментарий в ConnectionSectionPanel.TEXT_FIELD_COLUMNS. */
   private static final int TEXT_FIELD_COLUMNS = 20;
 
   private final CardLayout cardLayout;
@@ -37,6 +32,10 @@ public class ConnectionSummaryPanel extends JPanel {
   private final JXTextField jmxUrl;
   private final JXTextField jmxUser;
   private final JPasswordField jmxPassword;
+
+  private final JXTextField osUrl;
+  private final JXTextField osUser;
+  private final JPasswordField osPassword;
 
   public ConnectionSummaryPanel() {
     this.cardLayout = new CardLayout();
@@ -91,9 +90,25 @@ public class ConnectionSummaryPanel extends JPanel {
     gblJmx.row().cellXYRemainder(new JLabel()).fillXY();
     gblJmx.done();
 
+    this.osUrl = readOnlyField(border);
+    this.osUser = readOnlyField(border);
+    this.osPassword = new JPasswordField();
+    this.osPassword.setEditable(false);
+    this.osPassword.setColumns(TEXT_FIELD_COLUMNS);
+    this.osPassword.setBorder(border);
+
+    JPanel osPanel = new JPanel();
+    PainlessGridBag gblOs = new PainlessGridBag(osPanel, PGHelper.getPGConfig(0), false);
+    gblOs.row().cell(new JLabel("URL")).cellXRemainder(osUrl).fillX();
+    gblOs.row().cell(new JLabel("Username")).cellXRemainder(osUser).fillX();
+    gblOs.row().cell(new JLabel("Password")).cellXRemainder(osPassword).fillX();
+    gblOs.row().cellXYRemainder(new JLabel()).fillXY();
+    gblOs.done();
+
     add(jdbcPanel, ConnectionType.JDBC.name());
     add(httpPanel, ConnectionType.HTTP.name());
     add(jmxPanel, ConnectionType.JMX.name());
+    add(osPanel, ConnectionType.OS.name());
   }
 
   private JXTextField readOnlyField(Border border) {
@@ -128,6 +143,11 @@ public class ConnectionSummaryPanel extends JPanel {
         jmxUser.setText(connection.getUserName());
         jmxPassword.setText(connection.getPassword() == null || connection.getPassword().isEmpty() ? "" : "••••••••");
       }
+      case OS -> {
+        osUrl.setText(connection.isOsLocalMode() ? "Local machine" : connection.getUrl());
+        osUser.setText(connection.getUserName());
+        osPassword.setText(connection.getPassword() == null || connection.getPassword().isEmpty() ? "" : "••••••••");
+      }
     }
     cardLayout.show(this, type.name());
   }
@@ -141,5 +161,8 @@ public class ConnectionSummaryPanel extends JPanel {
     jmxUrl.setText("");
     jmxUser.setText("");
     jmxPassword.setText("");
+    osUrl.setText("");
+    osUser.setText("");
+    osPassword.setText("");
   }
 }

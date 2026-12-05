@@ -17,10 +17,6 @@ import ru.dimension.ui.model.validation.ValidationIssue;
 import ru.dimension.ui.model.validation.ValidationSection;
 import ru.dimension.ui.model.validation.ValidationSeverity;
 
-/**
- * Вариант C: чеклист секций слева от формы редактирования.
- * Клик по пункту переключает видимую секцию, иконка показывает её статус.
- */
 public class TemplateChecklistPanel extends JPanel {
 
   private static final Color OK_TEXT = new Color(0x2E, 0x7D, 0x32);

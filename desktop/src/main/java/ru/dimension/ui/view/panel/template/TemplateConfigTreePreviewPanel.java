@@ -9,11 +9,6 @@ import javax.swing.tree.DefaultTreeModel;
 import org.jdesktop.swingx.JXTitledSeparator;
 import ru.dimension.ui.model.validation.TemplateDraft;
 
-/**
- * Живой предпросмотр того, что будет добавлено в Configuration после Save:
- * Profile -> Task -> Connection, Queries. Обновляется при каждом изменении
- * формы (включая авто-подставленные имена).
- */
 public class TemplateConfigTreePreviewPanel extends JPanel {
 
   private final DefaultMutableTreeNode root;
@@ -45,7 +40,9 @@ public class TemplateConfigTreePreviewPanel extends JPanel {
       profileNode.add(taskNode);
 
       String connType = draft.getConnectionType() == null ? "JDBC" : draft.getConnectionType().getName();
-      String connUrl = draft.isJmxLocalMode() ? "Local JVM" : nz(draft.getConnUrl());
+      String connUrl = draft.isJmxLocalMode() ? "Local JVM"
+          : draft.isOsLocalMode() ? "Local machine"
+          : nz(draft.getConnUrl());
       taskNode.add(new DefaultMutableTreeNode(
           "Connection [" + connType + "]: " + nz(draft.getConnName()) + " · " + connUrl));
 

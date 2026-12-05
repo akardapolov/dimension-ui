@@ -62,6 +62,8 @@ import ru.dimension.ui.view.table.row.Rows;
 
 @Log4j2
 public class GUIHelper {
+  public static final int MODEL_PANEL_WIDTH = 187;
+
   private static TTRegistry REGISTRY;
 
   public static synchronized TTRegistry getRegistry() {
@@ -75,27 +77,10 @@ public class GUIHelper {
 
   private GUIHelper() {}
 
-  /**
-   * Цвет текста таблиц, зависящий от текущей темы (Light/Dark). Используется
-   * вместо захардкоженных Color.BLACK/Color.DARK_GRAY в кастомных рендерах —
-   * именно хардкод чёрного цвета был причиной того, что текст в некоторых
-   * таблицах "сливался" с фоном на тёмной теме.
-   */
   public static Color getTableTextColor() {
     return LaF.getBackgroundColor(TABLE_FONT_COLOR, LaF.getLafType());
   }
 
-  /**
-   * Единый визуальный стиль для всех "ручных" таблиц приложения (как
-   * JXTable, так и обычный JTable — используется, например, в диалоге
-   * детализации запроса шаблона): контрастная сетка, увеличенная высота
-   * строки, жирный заголовок и, главное, — цвет текста из текущей темы
-   * вместо захардкоженного чёрного.
-   * <p>
-   * Применяется централизованно из базовых фабричных методов ниже, чтобы
-   * не размазывать одни и те же пять строк по каждому месту создания
-   * таблицы в приложении.
-   */
   public static void applyStandardTableStyle(JTable table) {
     table.setShowVerticalLines(true);
     table.setShowHorizontalLines(true);
@@ -110,13 +95,6 @@ public class GUIHelper {
     }
   }
 
-  /**
-   * Рендерер с обрезкой длинного текста и tooltip с полным значением —
-   * вынесен в общее место (раньше дублировался внутри UIFactory отдельно
-   * для Metadata- и Metrics-таблиц). НЕ переопределяет цвет текста —
-   * компонент наследует foreground/background от самой JTable, поэтому
-   * корректно подстраивается под текущую тему (светлую/тёмную).
-   */
   public static DefaultTableCellRenderer getTruncatingRenderer(int maxLength) {
     return new DefaultTableCellRenderer() {
       @Override
@@ -139,12 +117,6 @@ public class GUIHelper {
     };
   }
 
-  /**
-   * То же самое, что {@link #getTruncatingRenderer(int)}, но с постоянной
-   * иконкой слева от текста — простая визуальная метка строки для таблиц,
-   * которые не построены через TTTable/RowIconProvider (там иконки строк
-   * уже есть "из коробки").
-   */
   public static DefaultTableCellRenderer getIconTruncatingRenderer(Icon icon, int maxLength) {
     DefaultTableCellRenderer renderer = getTruncatingRenderer(maxLength);
     renderer.setIcon(icon);

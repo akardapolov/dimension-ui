@@ -40,6 +40,7 @@ import ru.dimension.ui.model.column.ColumnNames;
 import ru.dimension.ui.model.function.GroupFunction;
 import ru.dimension.ui.model.table.JXTableCase;
 import ru.dimension.ui.model.view.SeriesType;
+import ru.dimension.ui.view.table.RowPickActions;
 
 @Log4j2
 public class HistoryAdHocSCP extends SCP {
@@ -156,6 +157,8 @@ public class HistoryAdHocSCP extends SCP {
 
     seriesSorter = new TableRowSorter<>(seriesSelectable.getJxTable().getModel());
     seriesSelectable.getJxTable().setRowSorter(seriesSorter);
+
+    RowPickActions.install(seriesSelectable, checkBoxId);
   }
 
   private void initializeWithSeriesTable() {

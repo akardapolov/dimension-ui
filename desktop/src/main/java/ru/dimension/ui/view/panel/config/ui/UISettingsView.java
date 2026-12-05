@@ -6,4 +6,6 @@ public interface UISettingsView {
 
   ChartSettingsPanel getChartSettingsPanel();
 
+  NavigationSettingsPanel getNavigationSettingsPanel();
+
 }
