@@ -45,6 +45,7 @@ import ru.dimension.ui.collector.JmxLoader;
 import ru.dimension.ui.collector.OsLoader;
 import ru.dimension.ui.collector.collect.common.JmxProtocol;
 import ru.dimension.ui.collector.collect.common.OsProtocol;
+import ru.dimension.ui.collector.collect.os.LocalOsMetricsSource;
 import ru.dimension.ui.helper.event.EventRouteRegistry;
 import ru.dimension.ui.helper.event.EventUtils;
 import ru.dimension.ui.manager.ConfigurationManager;
@@ -621,7 +622,7 @@ public class ConfigPresenter extends WindowAdapter implements ConfigListener, Jm
       OsProtocol osProtocol = getOsProtocol(connectionInfo, encryptDecrypt);
 
       if (osProtocol.isLocal()) {
-        return OsLoader.localProcessorCount() > 0
+        return LocalOsMetricsSource.localProcessorCount() > 0
             ? ConnectionStatus.READY
             : ConnectionStatus.NOT_CONNECTED;
       }

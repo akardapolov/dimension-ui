@@ -5,6 +5,9 @@ import static ru.dimension.ui.laf.LafColorGroup.CONFIG_PANEL;
 import static ru.dimension.ui.laf.LafColorGroup.REPORT;
 
 import java.awt.BorderLayout;
+import java.awt.Insets;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.beans.PropertyChangeListener;
 import java.text.SimpleDateFormat;
 import java.util.Collections;
@@ -24,6 +27,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.border.EtchedBorder;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
@@ -48,6 +52,7 @@ import ru.dimension.ui.component.module.chart.ReportChartModule;
 import ru.dimension.ui.component.module.model.ModelNavigationPanel;
 import ru.dimension.ui.component.panel.CollapseCardPanel;
 import ru.dimension.ui.exception.NotFoundException;
+import ru.dimension.ui.helper.ChartCardRevealHelper;
 import ru.dimension.ui.helper.DateHelper;
 import ru.dimension.ui.helper.DesignHelper;
 import ru.dimension.ui.helper.GUIHelper;
@@ -116,6 +121,9 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
   private final JXTaskPaneContainer chartContainer;
   private final JScrollPane cardScrollPane;
   private final JScrollPane chartScrollPane;
+
+  private static final int MIN_FILL_HEIGHT = 300;
+  private int lastFill = -1;
 
   private final CollapseCardPanel collapseCardPanel;
 
@@ -415,7 +423,39 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
     JScrollPane scrollPane = new JScrollPane();
     GUIHelper.setScrolling(scrollPane);
     scrollPane.setViewportView(chartPanel);
+
+    scrollPane.getViewport().addComponentListener(new ComponentAdapter() {
+      @Override
+      public void componentResized(ComponentEvent e) {
+        updateFill();
+      }
+    });
+
     return scrollPane;
+  }
+
+  private void updateFill() {
+    int target = computeFill();
+    if (target <= 0 || target == lastFill) {
+      return;
+    }
+    lastFill = target;
+    for (java.awt.Component card : chartContainer.getComponents()) {
+      if (card instanceof ReportChartModule module) {
+        module.setFillHeight(target);
+      }
+    }
+    chartContainer.revalidate();
+  }
+
+  private int computeFill() {
+    int extent = chartScrollPane.getViewport().getExtentSize().height;
+    if (extent <= 0) {
+      return -1;
+    }
+    Insets cc = chartContainer.getInsets();
+    int available = extent - cc.top - cc.bottom;
+    return Math.max(MIN_FILL_HEIGHT, available);
   }
 
   private void setupSelectionListeners() {
@@ -648,6 +688,9 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
   }
 
   public void addChartCard(ReportChartModule taskPane) {
+    if (lastFill > 0) {
+      taskPane.setFillHeight(lastFill);
+    }
     chartContainer.add(taskPane);
     chartContainer.revalidate();
     chartContainer.repaint();
@@ -659,6 +702,10 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
       chartContainer.revalidate();
       chartContainer.repaint();
     }
+  }
+
+  public void revealChartCard(ReportChartModule taskPane) {
+    ChartCardRevealHelper.revealCentered(taskPane, chartScrollPane.getViewport());
   }
 
   public void clearAllCharts() {

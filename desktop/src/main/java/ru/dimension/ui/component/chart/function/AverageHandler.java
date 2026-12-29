@@ -63,15 +63,16 @@ public class AverageHandler extends FunctionHandler {
       CompositeFilter compositeFilter = FilterHelper.toCompositeFilter(topMapSelected);
 
       List<StackedColumn> stackedColumns =
-          getStackedWithPercentile(GroupFunction.AVG, compositeFilter, begin, end);
+          loadStacked(GroupFunction.AVG, compositeFilter, begin, end);
 
       double y = getY(GroupFunction.AVG, stackedColumns);
       long x = stackedColumns.isEmpty() ? begin : stackedColumns.getLast().getTail();
 
-      stackedChart.addSeriesValue(x, y / yK, metric.getYAxis().getColName());
+      stackedChart.addSeriesValue(x, y, metric.getYAxis().getColName());
 
     } catch (Exception e) {
-      log.info(e);
+      log.error("Failed to load AVG data for column '{}' in range [{}, {}]: {}",
+                metric.getYAxis().getColName(), begin, end, e.toString(), e);
     }
   }
 
@@ -83,6 +84,6 @@ public class AverageHandler extends FunctionHandler {
         ? FilterHelper.toCompositeFilter(topMapSelected)
         : null;
 
-    return getStackedWithPercentile(GroupFunction.AVG, compositeFilter, begin, end);
+    return loadStacked(GroupFunction.AVG, compositeFilter, begin, end);
   }
 }

@@ -3,6 +3,7 @@ package ru.dimension.ui.component.module.preview;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.db.core.DStore;
 import ru.dimension.ui.component.broker.MessageBroker;
@@ -12,6 +13,7 @@ import ru.dimension.ui.component.model.ChartConfigState;
 import ru.dimension.ui.component.model.ChartLegendState;
 import ru.dimension.ui.component.module.chart.PHChartModule;
 import ru.dimension.ui.component.module.chart.PRChartModule;
+import ru.dimension.ui.component.module.chart.dialog.ChartDetailDialog;
 import ru.dimension.ui.component.module.preview.spi.IHistoryPreviewChart;
 import ru.dimension.ui.component.module.preview.spi.IPreviewChart;
 import ru.dimension.ui.component.module.preview.spi.IRealTimePreviewChart;
@@ -33,6 +35,7 @@ import ru.dimension.ui.state.ChartKey;
 import ru.dimension.ui.state.SqlQueryState;
 import ru.dimension.ui.state.UIState;
 import ru.dimension.ui.view.panel.DateTimePicker;
+import javax.swing.SwingUtilities;
 
 @Log4j2
 public class PreviewPresenter {
@@ -175,13 +178,14 @@ public class PreviewPresenter {
         .findFirst()
         .ifPresent(cProfile -> {
           view.setColumnSelected(columnName, true);
-          addChartModule(new Metric(tableInfo, cProfile));
+          addChartModule(new Metric(tableInfo, cProfile), true);
         });
   }
 
   private void removeChartForColumn(String columnName) {
     model.getChartModuleByColumnName(columnName).ifPresent(entry -> {
       IPreviewChart module = entry.getValue();
+      module.dispose();
       view.removeChartCard(module);
       model.removeChartModule(entry.getKey());
     });
@@ -225,6 +229,7 @@ public class PreviewPresenter {
   }
 
   private void updateCharts() {
+    model.getChartModules().values().forEach(IPreviewChart::dispose);
     view.clearAllCharts();
     model.clearChartModules();
 
@@ -236,7 +241,7 @@ public class PreviewPresenter {
     Metric metric = model.getMetric();
     String metricColName = null;
     if (metric != null) {
-      addChartModule(metric);
+      addChartModule(metric, false);
       metricColName = metric.getYAxis().getColName();
     }
 
@@ -254,11 +259,20 @@ public class PreviewPresenter {
                          .filter(cp -> cp.getColName().equalsIgnoreCase(colName))
                          .filter(cp -> !cp.getCsType().isTimeStamp())
                          .findFirst()
-                         .ifPresent(cp -> addChartModule(new Metric(tableInfo, cp)))
+                         .ifPresent(cp -> addChartModule(new Metric(tableInfo, cp), false))
         );
   }
 
-  private void addChartModule(Metric metricIn) {
+  private Consumer<ChartDetailDialog> detailDialogHandler() {
+    return dialog -> {
+      if (dialog != null) {
+        dialog.sizeRelativeTo(SwingUtilities.getWindowAncestor(view));
+      }
+      model.setChartDetailDialog(dialog);
+    };
+  }
+
+  private void addChartModule(Metric metricIn, boolean reveal) {
     Metric metric = metricIn.copy();
     Object key = model.getKey();
     RunMode runMode = model.getRunMode();
@@ -290,15 +304,9 @@ public class PreviewPresenter {
     taskPane.asTaskPane().setTitle(metric.getYAxis().getColName());
 
     if (taskPane instanceof PRChartModule prModule) {
-      prModule.setDetailDialogConsumer(dialog -> {
-        dialog.sizeRelativeTo(view);
-        model.setChartDetailDialog(dialog);
-      });
+      prModule.setDetailDialogConsumer(detailDialogHandler());
     } else if (taskPane instanceof PHChartModule phModule) {
-      phModule.setDetailDialogConsumer(dialog -> {
-        dialog.sizeRelativeTo(view);
-        model.setChartDetailDialog(dialog);
-      });
+      phModule.setDetailDialogConsumer(detailDialogHandler());
     }
 
     view.setColumnSelected(metric.getYAxis().getColName(), false);
@@ -316,6 +324,10 @@ public class PreviewPresenter {
       module.handleLegendChange(showLegend ? ChartLegendState.SHOW : ChartLegendState.HIDE);
       module.handleChartConfigState(showConfig ? ChartConfigState.SHOW : ChartConfigState.HIDE);
       module.setCollapsed(!isExpand);
+
+      if (reveal && !view.isPickAllInProgress()) {
+        view.revealChartCard(module);
+      }
     });
   }
 }

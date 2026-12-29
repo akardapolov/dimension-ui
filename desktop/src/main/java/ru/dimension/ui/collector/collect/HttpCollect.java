@@ -1,50 +1,54 @@
 package ru.dimension.ui.collector.collect;
 
-import static ru.dimension.ui.collector.collect.CollectorConstants.PARSE_JSON_PATH;
 import static ru.dimension.ui.collector.collect.CollectorConstants.PARSE_PROMETHEUS;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.db.core.DStore;
 import ru.dimension.db.exception.EnumByteExceedException;
 import ru.dimension.db.exception.SqlColMetadataException;
+import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.ui.collector.HttpLoader;
 import ru.dimension.ui.collector.collect.common.HttpProtocol;
 import ru.dimension.ui.collector.collect.prometheus.ExporterParser;
-import ru.dimension.ui.collector.collect.utils.CollectUtil;
 import ru.dimension.ui.collector.collect.utils.CommonUtil;
+import ru.dimension.ui.collector.collect.utils.RowUtil;
 import ru.dimension.ui.collector.http.HttpResponseFetcher;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.info.ConnectionInfo;
 import ru.dimension.ui.model.info.QueryInfo;
 import ru.dimension.ui.model.info.TableInfo;
 import ru.dimension.ui.model.info.TaskInfo;
+import ru.dimension.ui.security.EncryptDecrypt;
 import ru.dimension.ui.state.SqlQueryState;
+
 
 @Log4j2
 public class HttpCollect extends AbstractCollect implements HttpLoader {
-  static String RIGHT_DASH = "/";
+
+  private static final String ROOT_PATH = "/";
 
   private final HttpProtocol httpProtocol;
 
   private final ExporterParser parser;
 
   private final ProfileTaskQueryKey profileTaskQueryKey;
-  private final TaskInfo taskInfo;
-  private final ConnectionInfo connectionInfo;
-  private final QueryInfo queryInfo;
+
   private final TableInfo tableInfo;
+
   private final SqlQueryState sqlQueryState;
+
   private final HttpResponseFetcher httpResponseFetcher;
+
   private final DStore dStore;
+
+  private int consecutiveErrors = 0;
+
+  private int lastMissingCount = -1;
 
   public HttpCollect(ProfileTaskQueryKey profileTaskQueryKey,
                      TaskInfo taskInfo,
@@ -53,19 +57,17 @@ public class HttpCollect extends AbstractCollect implements HttpLoader {
                      TableInfo tableInfo,
                      SqlQueryState sqlQueryState,
                      HttpResponseFetcher httpResponseFetcher,
+                     EncryptDecrypt encryptDecrypt,
+                     ExporterParser exporterParser,
                      DStore dStore) {
     this.profileTaskQueryKey = profileTaskQueryKey;
-    this.taskInfo = taskInfo;
-    this.connectionInfo = connectionInfo;
-    this.queryInfo = queryInfo;
     this.tableInfo = tableInfo;
     this.sqlQueryState = sqlQueryState;
     this.httpResponseFetcher = httpResponseFetcher;
+    this.parser = exporterParser;
     this.dStore = dStore;
 
-    this.parser = new ExporterParser();
-
-    this.httpProtocol = getHttpProtocol(connectionInfo);
+    this.httpProtocol = getHttpProtocol(connectionInfo, encryptDecrypt);
   }
 
   @Override
@@ -75,42 +77,46 @@ public class HttpCollect extends AbstractCollect implements HttpLoader {
     try {
       validateParams(httpProtocol);
     } catch (Exception e) {
-      log.catching(e);
+      logFailure("HTTP validate params failed", e);
       return;
     }
 
     String resp;
     try {
       resp = httpResponseFetcher.fetchResponse(httpProtocol);
-      if (resp == null || resp.isEmpty()) {
-        log.info("http response entity is empty");
-        return;
-      }
     } catch (Exception e) {
-      sqlQueryState.setLastTimestamp(profileTaskQueryKey, startTime);
-
-      String errorMsg = CommonUtil.getMessageFromThrowable(e);
-      log.error(errorMsg, e);
+      logFailure("HTTP fetch failed", e);
       return;
     }
 
-    Long responseTime = System.currentTimeMillis() - startTime;
-    String parseType = httpProtocol.getParseType();
-    try {
-      if (PARSE_PROMETHEUS.equals(parseType)) {
-        parseResponseByPrometheus(resp, startTime);
-      } else if (PARSE_JSON_PATH.equals(parseType)) {
-        // TODO
-        parseResponseByJsonPath(resp, httpProtocol, responseTime);
-      } else {
-        // TODO
-        parseResponseByDefault(resp, httpProtocol, responseTime);
-      }
-    } catch (Exception e) {
-      log.info("parse error: {}.", e.getMessage(), e);
+    if (resp == null || resp.isEmpty()) {
+      logFailure("HTTP response body is empty", null);
+      return;
     }
 
+    try {
+      parseResponseByPrometheus(resp, startTime);
+    } catch (Exception e) {
+      logFailure("Parse error", e);
+      return;
+    }
+
+    consecutiveErrors = 0;
+    markCollectSuccess();
     sqlQueryState.setLastTimestamp(profileTaskQueryKey, startTime);
+  }
+
+  private void logFailure(String message, Exception e) {
+    markCollectFailure(message + ": " + (e != null ? CommonUtil.getMessageFromThrowable(e) : "null"));
+    if (consecutiveErrors == 0) {
+      log.error("{}: {}", message, e != null ? CommonUtil.getMessageFromThrowable(e) : "null");
+      if (e != null) {
+        log.error("", e);
+      }
+    } else if (consecutiveErrors == 10) {
+      log.warn("{}: {} (10 consecutive failures, suppressing stacktrace)", message, e != null ? CommonUtil.getMessageFromThrowable(e) : "null");
+    }
+    consecutiveErrors++;
   }
 
   private void validateParams(HttpProtocol httpProtocol) throws Exception {
@@ -119,12 +125,16 @@ public class HttpCollect extends AbstractCollect implements HttpLoader {
     }
     if (httpProtocol.getUrl() == null
         || httpProtocol.getUrl().isEmpty()
-        || !httpProtocol.getUrl().startsWith(RIGHT_DASH)) {
-      httpProtocol.setUrl(httpProtocol.getUrl() == null ? RIGHT_DASH : RIGHT_DASH + httpProtocol.getUrl().trim());
+        || !httpProtocol.getUrl().startsWith(ROOT_PATH)) {
+      httpProtocol.setUrl(httpProtocol.getUrl() == null ? ROOT_PATH : ROOT_PATH + httpProtocol.getUrl().trim());
     }
 
     if (httpProtocol.getSuccessCodes().isEmpty()) {
       httpProtocol.setSuccessCodes(List.of("200"));
+    }
+
+    if (!PARSE_PROMETHEUS.equals(httpProtocol.getParseType())) {
+      throw new IllegalStateException("Unsupported parse type for HTTP collect: " + httpProtocol.getParseType());
     }
   }
 
@@ -133,77 +143,49 @@ public class HttpCollect extends AbstractCollect implements HttpLoader {
     return CollectorConstants.PROTOCOL_HTTP;
   }
 
-  private void parseResponseByDefault(String resp,
-                                      HttpProtocol http,
-                                      Long responseTime) {
-    JsonElement element = JsonParser.parseString(resp);
-    int keywordNum = CollectUtil.countMatchKeyword(resp, http.getKeyword());
-    if (element.isJsonArray()) {
-      JsonArray array = element.getAsJsonArray();
-      for (JsonElement jsonElement : array) {
-        //getValueFromJson(aliasFields, builder, responseTime, jsonElement, keywordNum);
-      }
-    } else {
-      //getValueFromJson(aliasFields, builder, responseTime, element, keywordNum);
-    }
-  }
-
   private void parseResponseByPrometheus(String resp,
-                                         Long startTime)
+                                         long startTime)
       throws EnumByteExceedException, SqlColMetadataException {
 
     Map<String, List<Entry<String, Double>>> metricKeyValue = parser.textToMetricKeyValue(resp);
 
-    AtomicInteger atomicInteger = new AtomicInteger(0);
+    Map<String, Double> metricValues = new LinkedHashMap<>();
+    for (List<Entry<String, Double>> family : metricKeyValue.values()) {
+      for (Entry<String, Double> entry : family) {
+        metricValues.put(entry.getKey(), entry.getValue());
+      }
+    }
 
-    List<List<Object>> data = new ArrayList<>();
-    data.add(atomicInteger.getAndIncrement(), addValue(startTime));
+    List<List<Object>> data = new ArrayList<>(tableInfo.getCProfiles().size());
+    int missingCount = 0;
 
-    metricKeyValue.values().stream()
-        .flatMap(List::stream)
-        .forEach(entry -> data.add(atomicInteger.getAndIncrement(), addValue(entry.getValue())));
+    for (CProfile cProfile : tableInfo.getCProfiles()) {
+      String colName = cProfile.getColName();
+      Object value;
+      if (cProfile.getCsType().isTimeStamp()) {
+        value = startTime;
+      } else if (colName != null && metricValues.containsKey(colName)) {
+        value = metricValues.get(colName);
+        if (value instanceof Double d && !Double.isFinite(d)) {
+          value = 0.0d;
+          missingCount++;
+        }
+      } else {
+        value = 0.0d;
+        missingCount++;
+      }
+      data.add(RowUtil.addValue(value));
+    }
+
+    if (missingCount > 0) {
+      if (missingCount != lastMissingCount) {
+        log.warn("HTTP prometheus: {} column(s) had missing or non-finite values and were written as 0.0; the store does not support null for these columns", missingCount);
+      } else {
+        log.debug("HTTP prometheus: {} column(s) missing or non-finite", missingCount);
+      }
+    }
+    lastMissingCount = missingCount;
 
     dStore.putDataDirect(tableInfo.getTableName(), data);
-  }
-
-  private <T> ArrayList<T> addValue(T value) {
-    ArrayList<T> list = new ArrayList<>(1);
-    list.add(value);
-    return list;
-  }
-
-  public static void parseAndPrint(String json) {
-    JsonElement element = JsonParser.parseString(json);
-
-    if (element.isJsonObject()) {
-      JsonObject obj = element.getAsJsonObject();
-
-      obj.entrySet().forEach(entry -> {
-        String key = entry.getKey();
-        JsonElement valueElement = entry.getValue();
-
-        if (valueElement.isJsonPrimitive()) {
-          JsonElement primitive = valueElement.getAsJsonPrimitive();
-
-          // Check if the JsonElement is of type long, double, or String and handle it
-          if (primitive.getAsJsonPrimitive().isNumber()) {
-            // Further check if it's a Long or Double since JSON numbers could be either
-            Number num = primitive.getAsNumber();
-            if (num.toString().contains(".")) {
-              log.info("{}: {} (Double)", key, num.doubleValue());
-            } else {
-              log.info("{}: {} (Long)", key, num.longValue());
-            }
-          } else if (primitive.getAsJsonPrimitive().isString()) {
-            log.info("{}: {} (String)", key, primitive.getAsString());
-          }
-        }
-      });
-    }
-  }
-
-  private void parseResponseByJsonPath(String resp,
-                                       HttpProtocol http,
-                                       Long responseTime) {
   }
 }

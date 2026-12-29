@@ -1,9 +1,7 @@
 package ru.dimension.ui.component.chart.history;
 
-import static ru.dimension.ui.helper.ProgressBarHelper.createProgressBar;
-
 import java.awt.BorderLayout;
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -11,36 +9,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.function.Consumer;
-import java.util.regex.PatternSyntaxException;
-import javax.swing.JPanel;
-import javax.swing.JTextField;
-import javax.swing.RowFilter;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import javax.swing.table.TableColumn;
-import javax.swing.table.TableRowSorter;
 import lombok.Getter;
 import lombok.extern.log4j.Log4j2;
 import org.jfree.chart.util.IDetailPanel;
 import ru.dimension.db.core.DStore;
 import ru.dimension.db.exception.BeginEndWrongOrderException;
+import ru.dimension.db.exception.GanttColumnNotSupportedException;
+import ru.dimension.db.exception.SqlColMetadataException;
+import ru.dimension.db.model.output.GanttColumnCount;
 import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.ui.component.chart.ChartConfig;
 import ru.dimension.ui.component.chart.FunctionDataHandler;
 import ru.dimension.ui.component.chart.HelperChart;
 import ru.dimension.ui.component.chart.SCP;
-import ru.dimension.ui.component.module.analyze.handler.TableSelectionHandler;
-import ru.dimension.ui.helper.GUIHelper;
+import ru.dimension.ui.component.chart.SeriesSelectionPanel;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.chart.ChartRange;
-import ru.dimension.ui.model.column.ColumnNames;
 import ru.dimension.ui.model.function.GroupFunction;
-import ru.dimension.ui.model.table.JXTableCase;
 import ru.dimension.ui.model.view.SeriesType;
-import ru.dimension.ui.view.table.RowPickActions;
 
 @Log4j2
 public class HistoryAdHocSCP extends SCP {
@@ -48,11 +34,6 @@ public class HistoryAdHocSCP extends SCP {
   protected FunctionDataHandler dataHandler;
   @Getter
   protected Map<CProfile, LinkedHashSet<String>> topMapSelected;
-
-  private JXTableCase seriesSelectable;
-  private ExecutorService executorService;
-  private JTextField seriesSearch;
-  private TableRowSorter<?> seriesSorter;
 
   public HistoryAdHocSCP(DStore dStore,
                          ChartConfig config,
@@ -73,8 +54,6 @@ public class HistoryAdHocSCP extends SCP {
         this.dataHandler.setFilter(topMapSelected);
       }
     }
-
-    this.executorService = Executors.newSingleThreadExecutor();
   }
 
   @Override
@@ -98,9 +77,18 @@ public class HistoryAdHocSCP extends SCP {
 
           int showSeries = SHOW_SERIES;
 
-          initializeSeriesSelectable(distinct, showSeries);
+          if (seriesSelectionPanel == null) {
+            seriesSelectionPanel = new SeriesSelectionPanel(this::runAction);
+          }
 
-          List<String> checkBoxSelected = getCheckBoxSelected();
+          List<GanttColumnCount> ganttColumns = getGanttColumns(dStore,
+                                                                config.getQueryInfo().getName(),
+                                                                config.getMetric().getYAxis(),
+                                                                chartRange);
+
+          seriesSelectionPanel.initializeTable(distinct, ganttColumns, showSeries);
+
+          List<String> checkBoxSelected = seriesSelectionPanel.getCheckBoxSelected();
           this.topMapSelected = new HashMap<>() {{
             put(config.getMetric().getYAxis(), new LinkedHashSet<>(checkBoxSelected));
           }};
@@ -131,170 +119,64 @@ public class HistoryAdHocSCP extends SCP {
     }
   }
 
-  private void initializeSeriesSelectable(List<String> distinct,
-                                          int showSeries) {
-    Consumer<String> runAction = this::runAction;
-    String[] columnNames = {ColumnNames.NAME.getColName(), ColumnNames.PICK.getColName()};
-    int nameId = 0;
-    int checkBoxId = 1;
-
-    this.seriesSelectable = GUIHelper.getJXTableCaseCheckBoxAdHoc(10, columnNames, checkBoxId);
-    TableColumn colMetric = seriesSelectable.getJxTable().getColumnModel().getColumn(checkBoxId);
-    colMetric.setMinWidth(40);
-    colMetric.setMaxWidth(45);
-
-    TableSelectionHandler handler = new TableSelectionHandler(seriesSelectable, ColumnNames.NAME.getColName(), runAction);
-    handler.initializeTableModelListener(nameId, checkBoxId);
-
-    seriesSelectable.setBlockRunAction(true);
-    distinct.forEach(seriesName ->
-                         seriesSelectable.getDefaultTableModel().addRow(new Object[]{seriesName, false})
-    );
-    for (int i = 0; i < Math.min(showSeries, distinct.size()); i++) {
-      seriesSelectable.getDefaultTableModel().setValueAt(true, i, 1);
+  private List<GanttColumnCount> getGanttColumns(DStore dStore,
+                                                 String tableName,
+                                                 CProfile yAxisColumn,
+                                                 ChartRange chartRange) {
+    try {
+      return dStore.getGanttCount(tableName, yAxisColumn, yAxisColumn, null, chartRange.getBegin(), chartRange.getEnd());
+    } catch (SqlColMetadataException | BeginEndWrongOrderException | GanttColumnNotSupportedException e) {
+      log.error("Error fetching gantt counts", e);
+      return Collections.emptyList();
     }
-    seriesSelectable.setBlockRunAction(false);
-
-    seriesSorter = new TableRowSorter<>(seriesSelectable.getJxTable().getModel());
-    seriesSelectable.getJxTable().setRowSorter(seriesSorter);
-
-    RowPickActions.install(seriesSelectable, checkBoxId);
   }
 
   private void initializeWithSeriesTable() {
     this.setLayout(new BorderLayout());
     this.add(stackedChart.getChartPanel(), BorderLayout.CENTER);
+    this.add(seriesSelectionPanel, BorderLayout.EAST);
 
-    JPanel eastPanel = new JPanel(new BorderLayout());
-
-    seriesSearch = new JTextField();
-    seriesSearch.getDocument().addDocumentListener(new DocumentListener() {
-      @Override
-      public void insertUpdate(DocumentEvent e) {
-        updateSeriesFilter();
-      }
-
-      @Override
-      public void removeUpdate(DocumentEvent e) {
-        updateSeriesFilter();
-      }
-
-      @Override
-      public void changedUpdate(DocumentEvent e) {
-        updateSeriesFilter();
-      }
-    });
-    seriesSearch.setToolTipText("Search...");
-
-    eastPanel.add(seriesSearch, BorderLayout.NORTH);
-    eastPanel.add(seriesSelectable.getJScrollPane(), BorderLayout.CENTER);
-
-    this.add(eastPanel, BorderLayout.EAST);
+    seriesSelectionPanel.setLegendVisible(seriesTableLegendVisible);
 
     this.revalidate();
     this.repaint();
   }
 
-  private void updateSeriesFilter() {
-    String searchText = seriesSearch.getText();
+  protected void applySelection(Set<String> newSelection) {
+    clearSeriesColor();
+    series.clear();
+    series.addAll(newSelection);
 
-    if (seriesSelectable == null) {
-      return;
+    if (topMapSelected == null) {
+      topMapSelected = new HashMap<>();
+      dataHandler.setFilter(topMapSelected);
+    }
+    LinkedHashSet<String> selected =
+        topMapSelected.computeIfAbsent(config.getMetric().getYAxis(), k -> new LinkedHashSet<>());
+    selected.clear();
+    selected.addAll(newSelection);
+
+    ChartRange chartRange = getChartRangeExact(config.getChartInfo());
+
+    if (detailAndAnalyzeHolder != null) {
+      detailAndAnalyzeHolder.detailAction().cleanMainPanel();
     }
 
-    if (seriesSorter == null) {
-      seriesSorter = new TableRowSorter<>(seriesSelectable.getJxTable().getModel());
-      seriesSelectable.getJxTable().setRowSorter(seriesSorter);
-    }
+    loadDataHistoryCommon(chartRange);
 
-    if (searchText == null || searchText.isEmpty()) {
-      seriesSorter.setRowFilter(null);
-    } else {
-      try {
-        seriesSorter.setRowFilter(RowFilter.regexFilter("(?iu)" + searchText, 0));
-      } catch (PatternSyntaxException e) {
-        seriesSorter.setRowFilter(RowFilter.regexFilter("$^", 0));
-      }
+    if (detailAndAnalyzeHolder != null) {
+      detailAndAnalyzeHolder.detailAction().cleanMainPanel();
+      detailAndAnalyzeHolder.customAction().setCustomSeriesFilter(topMapSelected, getSeriesColorMap());
     }
   }
 
-  private void runAction(String seriesName) {
-    if (seriesSelectable.isBlockRunAction()) {
-      return;
+  @Override
+  protected void applyEmptySelection() {
+    super.applyEmptySelection();
+    if (topMapSelected != null) {
+      topMapSelected.computeIfAbsent(config.getMetric().getYAxis(), k -> new LinkedHashSet<>()).clear();
+      dataHandler.setFilter(topMapSelected);
     }
-
-    final List<String> currentSelection = getCheckBoxSelected();
-
-    executorService.submit(() -> {
-      try {
-        seriesSelectable.setBlockRunAction(true);
-        seriesSelectable.getJxTable().setEnabled(false);
-        showProgressBar();
-
-        Set<String> newSelection = new HashSet<>(currentSelection);
-
-        if (!newSelection.equals(series)) {
-          clearSeriesColor();
-          series.clear();
-          series.addAll(newSelection);
-
-          if (topMapSelected.get(config.getMetric().getYAxis()).isEmpty()) {
-            topMapSelected.putIfAbsent(config.getMetric().getYAxis(), new LinkedHashSet<>(newSelection));
-          } else {
-            topMapSelected.get(config.getMetric().getYAxis()).clear();
-            topMapSelected.get(config.getMetric().getYAxis()).addAll(newSelection);
-          }
-
-          ChartRange chartRange = getChartRangeExact(config.getChartInfo());
-
-          if (detailAndAnalyzeHolder != null) {
-            detailAndAnalyzeHolder.detailAction().cleanMainPanel();
-          }
-
-          loadDataHistoryCommon(chartRange);
-
-          if (detailAndAnalyzeHolder != null) {
-            detailAndAnalyzeHolder.detailAction().cleanMainPanel();
-            detailAndAnalyzeHolder.customAction().setCustomSeriesFilter(topMapSelected, getSeriesColorMap());
-          }
-        }
-        showChart();
-      } finally {
-        seriesSelectable.setBlockRunAction(false);
-        seriesSelectable.getJxTable().setEnabled(true);
-      }
-    });
-  }
-
-  private void showProgressBar() {
-    BorderLayout layout = (BorderLayout) getLayout();
-    if (layout.getLayoutComponent(BorderLayout.CENTER) != null) {
-      remove(layout.getLayoutComponent(BorderLayout.CENTER));
-    }
-    add(createProgressBar("Loading, please wait..."), BorderLayout.CENTER);
-    revalidate();
-    repaint();
-  }
-
-  private void showChart() {
-    BorderLayout layout = (BorderLayout) getLayout();
-    if (layout.getLayoutComponent(BorderLayout.CENTER) != null) {
-      remove(layout.getLayoutComponent(BorderLayout.CENTER));
-    }
-    add(stackedChart.getChartPanel(), BorderLayout.CENTER);
-    revalidate();
-    repaint();
-  }
-
-  private List<String> getCheckBoxSelected() {
-    List<String> selected = new ArrayList<>();
-    int modelRowCount = seriesSelectable.getDefaultTableModel().getRowCount();
-    for (int modelRow = 0; modelRow < modelRowCount; modelRow++) {
-      if ((Boolean) seriesSelectable.getDefaultTableModel().getValueAt(modelRow, 1)) {
-        selected.add((String) seriesSelectable.getDefaultTableModel().getValueAt(modelRow, 0));
-      }
-    }
-    return selected;
   }
 
   private void loadDataHistoryCommon(ChartRange chartRange) {

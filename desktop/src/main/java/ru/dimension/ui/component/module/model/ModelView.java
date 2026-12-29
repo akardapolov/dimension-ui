@@ -82,6 +82,8 @@ public class ModelView extends JPanel {
 
   private boolean ignoreToggleEvents = false;
 
+  private volatile boolean pickAllInProgress = false;
+
   private final ModelNavigationMode navigationMode;
   private final ModelNavigationPanel navigationPanel;
   private JTabbedPane tabbedPane;
@@ -174,6 +176,10 @@ public class ModelView extends JPanel {
   public TTTable<QueryRow, JXTable> getQueryTable() { return queryTable; }
   public TTTable<ColumnRow, JXTable> getColumnTable() { return columnTable; }
   public TTTable<MetricRow, JXTable> getMetricTable() { return metricTable; }
+
+  public boolean isPickAllInProgress() {
+    return pickAllInProgress;
+  }
 
   public void setColumnToggleListener(ModelHandler<ColumnRow> handler) {
     setupTableListener(columnTable, "pick", handler, this::updateColumnPickAllState);
@@ -496,6 +502,7 @@ public class ModelView extends JPanel {
     pickAllCb.setEnabled(false);
     searchField.setEnabled(false);
     table.table().setEnabled(false);
+    pickAllInProgress = true;
 
     pickAllExecutor.submit(() -> {
       try {
@@ -526,6 +533,7 @@ public class ModelView extends JPanel {
         );
       } finally {
         SwingUtilities.invokeLater(() -> {
+          pickAllInProgress = false;
           pickAllCb.setEnabled(true);
           searchField.setEnabled(true);
           table.table().setEnabled(true);

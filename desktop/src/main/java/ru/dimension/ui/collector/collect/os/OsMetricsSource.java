@@ -9,4 +9,8 @@ public interface OsMetricsSource {
   int processorCount();
 
   void close();
+
+  default boolean isWarmUp() {
+    return false;
+  }
 }

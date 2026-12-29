@@ -22,6 +22,8 @@ public interface CollectorConstants {
 
   String BEARER_TOKEN = "Bearer Token";
 
+  String BASIC_AUTH = "Basic Auth";
+
   String BEARER = "Bearer";
 
   String HTTP_HEADER = "http://";

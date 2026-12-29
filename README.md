@@ -63,7 +63,7 @@ Key Features of **Dimension UI**:
 | 6 | **Dashboard System**                     | Displaying metrics from multiple sources in a single interface. Quick access to metrics simplifies workflows when reviewing large volumes of analytical data                                                               |
 | 7 | **Built-in Reporting System**            | Generating PDF reports based on collected data for further analysis                                                                                                                                                        |
 | 8 | **JVM Monitoring via JMX**                | Built-in JMX collector for this application JVM (local mode) and remote JVMs: heap, non-heap, classloading and GC metrics without external agents                                                                         |
-| 9 | **OS Monitoring**                         | Built-in OS statistics collector for the local machine (OSHI, no external agents): CPU load per core, memory, swap usage and top processes by CPU and memory; remote collection over SSH is planned                         |
+| 9 | **OS Monitoring**                         | Built-in OS statistics collector for the local machine (OSHI, no external agents): CPU load per core, memory, swap usage, top processes by CPU and memory, and per-process map columns (`procCpuMap` — hundredths of a percent, `procMemMap` — MB, aggregated by process name, template «OS local - All»); remote collection over SSH is planned |
 
 [Return to Contents](#Contents)
 
@@ -145,20 +145,22 @@ To compile the application into an executable jar file, do the following:
     ``` 
 2. The `Dimension-UI` application depends on `Dimension-DI`, `Dimension-DB` and `Dimension-TT`, which must be installed first. Their versions must match the project revision (`${revision}`), otherwise the build will fail:
 
+> **Important:** the project revision value (`${revision}`) is defined in the root `pom.xml` in the `<revision>` property. Use exactly this value in the `-Drevision=...` parameter when building dependent modules and the application itself. The version values in the examples below are for illustration only and may differ from the current revision in `pom.xml`.
+
     ```shell
     git clone <Dimension-DI URL>
     cd dimension-di
-    mvn clean install -Drevision=26.11.2
+    mvn clean install -Drevision=<revision from the root pom.xml>
     ```
     ```shell
     git clone <Dimension-DB URL>
     cd dimension-db
-    mvn clean install -Drevision=26.11.2
+    mvn clean install -Drevision=<revision from the root pom.xml>
     ```
     ```shell
     git clone <Dimension-TT URL>
     cd dimension-tt
-    mvn clean install -Drevision=26.11.2
+    mvn clean install -Drevision=<revision from the root pom.xml>
     ```
 
 > **Note:** The clone URLs are available on the project pages. Open the project page and copy the repository URL from the "Code" / "Clone" section.
@@ -181,9 +183,9 @@ To compile the application into an executable jar file, do the following:
      mvn clean package
     ```
 
-6. To build with an explicit version (override `${revision}` for this build):
+6. To build with an explicit version (override `${revision}` for this build). Take the revision value from the `<revision>` property in the root `pom.xml`:
     ```shell
-    mvn clean install -Drevision=26.11.2
+    mvn clean install -Drevision=<revision from the root pom.xml>
     ```
 
 The executable jar file with launch scripts for Windows/Linux will be in the `dimension-ui-<VERSION>.zip` archive at the relative path desktop/target
@@ -346,6 +348,9 @@ sequenceDiagram
 
 ##### Dashboard Interface
 - **Control Panel**: Allows users to create and customize dashboards for real-time metric display, providing quick access to critical data.
+- **Range Selection**: Range selection on charts is disabled in Dashboard, Preview and Breakdown. Selecting or clicking a chart area highlights the Details button and shows a localized tooltip explaining that the Details button must be used to drill down; the Breakdown tab includes a Details button as well.
+- **Chart Sizing**: In Configuration → UI → Chart → Size the single-chart card height is configured in pixels, while cards with a detail panel use a configurable percentage split between chart and detail and still fill the visible area automatically.
+- **Percentiles Tab**: The History detail view (BerkeleyDB tables only) includes a "Percentiles" tab loaded on demand. The top chart repeats the selected group function (Sum/Avg/Count) in the same unit as the main chart: Sum and Count are divided by the bucket length in the metric's normalization unit (per second by default), while Avg stays raw; the bottom chart shows Mean and P50/P90/P95/P99, over raw values for Sum/Avg and over per-bucket rates for Count, and empty buckets are drawn as gaps. For Sum and Avg, percentiles are computed over raw column values per time bucket. For Count, a class is chosen from a filter strip across the top of the tab: by default every class is selected, clicking a class keeps only it, and clicking it again returns to the full selection (buttons are sized by each class's share of the total row count, so with many classes the shares sum to at most 100%); Mean/percentiles are computed with a centered window over per-bucket rates (zeros included), so the lines sit under the event instead of trailing behind it; the window is set in seconds and shown both as a duration and in buckets. The window spinner, its hint and the tab notes are packed into a popup form opened by the "Settings" button in the top-right corner of the tab; the note appears as a compact light-yellow card. Hovering a legend item makes the matching chart line bold. Lines are not drawn until the window holds at least 20 buckets, and each percentile is drawn only when its sample is large enough to resolve it (P50/P90/P95/P99 need 2/10/20/100 buckets or values), otherwise the line would just repeat the maximum. The selected class is highlighted on the main chart.
 
 [🔍 Preview](docs/guides/user/media/dashboard/dashboard-short.png)  
 [🔍 Preview](docs/guides/user/media/dashboard/dashboard-full.png)  

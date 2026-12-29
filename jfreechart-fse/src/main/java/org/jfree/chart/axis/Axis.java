@@ -210,6 +210,9 @@ public abstract class Axis implements Cloneable, Serializable {
     /** The axis label location. */
     private AxisLabelLocation labelLocation;
 
+    /** The tool tip text for the axis. */
+    private String tooltipText;
+
     /** A flag that controls whether or not the axis line is visible. */
     private boolean axisLineVisible;
 
@@ -412,7 +415,27 @@ public abstract class Axis implements Cloneable, Serializable {
         this.label = createLabel(label);
         fireChangeEvent();
     }
-    
+
+    /**
+     * Sets the tool tip text for the axis. This text is shown as a tool tip
+     * when the mouse hovers over the axis area.
+     *
+     * @param text  the text (<code>null</code> permitted).
+     */
+    public void setToolTipText(String text) {
+        this.tooltipText = text;
+        fireChangeEvent();
+    }
+
+    /**
+     * Returns the tool tip text for the axis.
+     *
+     * @return The tool tip text (possibly <code>null</code>).
+     */
+    public String getToolTipText() {
+        return this.tooltipText;
+    }
+
     /**
      * Creates and returns an <code>AttributedString</code> with the specified
      * text and the labelFont attributes applied.
@@ -1147,7 +1170,7 @@ public abstract class Axis implements Cloneable, Serializable {
         }
         EntityCollection e = plotState.getOwner().getEntityCollection();
         if (e != null) {
-            e.add(new AxisEntity(hotspot, this));
+            e.add(new AxisEntity(hotspot, this, getToolTipText()));
         }
     }
 

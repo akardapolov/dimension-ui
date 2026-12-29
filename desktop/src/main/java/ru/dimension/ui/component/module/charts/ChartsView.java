@@ -4,17 +4,14 @@ import static ru.dimension.ui.helper.ProgressBarHelper.createProgressBar;
 import static ru.dimension.ui.laf.LafColorGroup.REPORT;
 
 import java.awt.Component;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.beans.PropertyChangeListener;
-import java.util.HashMap;
-import java.util.Map;
+import java.awt.Insets;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EtchedBorder;
 import lombok.extern.log4j.Log4j2;
@@ -22,6 +19,7 @@ import org.jdesktop.swingx.JXTaskPaneContainer;
 import org.jdesktop.swingx.VerticalLayout;
 import org.painlessgridbag.PainlessGridBag;
 import ru.dimension.ui.component.module.chart.ChartModule;
+import ru.dimension.ui.helper.ChartCardRevealHelper;
 import ru.dimension.ui.helper.GUIHelper;
 import ru.dimension.ui.helper.PGHelper;
 import ru.dimension.ui.helper.SwingTaskRunner;
@@ -29,10 +27,13 @@ import ru.dimension.ui.laf.LaF;
 
 @Log4j2
 public class ChartsView extends JPanel {
+  private static final int MIN_FILL_HEIGHT = 300;
+
   private final JXTaskPaneContainer cardContainer;
   private final JScrollPane cardScrollPane;
   private final JPanel cardPanel;
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
+  private int lastFill = -1;
 
   public ChartsView() {
     cardContainer = new JXTaskPaneContainer();
@@ -48,11 +49,43 @@ public class ChartsView extends JPanel {
 
     cardScrollPane.setViewportView(cardPanel);
 
+    cardScrollPane.getViewport().addComponentListener(new ComponentAdapter() {
+      @Override
+      public void componentResized(ComponentEvent e) {
+        updateFill();
+      }
+    });
+
     setBorder(new EtchedBorder());
 
     PainlessGridBag gbl = new PainlessGridBag(this, PGHelper.getPGConfig(), false);
     gbl.row().cellXYRemainder(cardScrollPane).fillXY();
     gbl.done();
+  }
+
+  private int computeFill() {
+    int extent = cardScrollPane.getViewport().getExtentSize().height;
+    if (extent <= 0) {
+      return -1;
+    }
+    Insets cp = cardPanel.getInsets();
+    Insets cc = cardContainer.getInsets();
+    int available = extent - cp.top - cp.bottom - cc.top - cc.bottom;
+    return Math.max(MIN_FILL_HEIGHT, available);
+  }
+
+  private void updateFill() {
+    int target = computeFill();
+    if (target <= 0 || target == lastFill) {
+      return;
+    }
+    lastFill = target;
+    for (Component card : cardContainer.getComponents()) {
+      if (card instanceof ChartModule module) {
+        module.setFillHeight(target);
+      }
+    }
+    cardContainer.revalidate();
   }
 
   public void addChartCard(ChartModule taskPane,
@@ -69,7 +102,10 @@ public class ChartsView extends JPanel {
           onComplete.accept(null, e);
         },
         () -> createProgressBar("Loading, please wait..."),
-        () -> onComplete.accept(taskPane, null)
+        () -> {
+          onComplete.accept(taskPane, null);
+          SwingUtilities.invokeLater(() -> taskPane.applyDividersOnce(false));
+        }
     );
   }
 
@@ -87,7 +123,14 @@ public class ChartsView extends JPanel {
     }
   }
 
+  void revealChartCard(ChartModule taskPane) {
+    ChartCardRevealHelper.revealCentered(taskPane, cardScrollPane.getViewport());
+  }
+
   private void addTaskPane(ChartModule taskPane) {
+    if (lastFill > 0) {
+      taskPane.setFillHeight(lastFill);
+    }
     cardContainer.add(taskPane);
     cardContainer.revalidate();
     cardContainer.repaint();
@@ -97,58 +140,5 @@ public class ChartsView extends JPanel {
     cardContainer.remove(taskPane);
     cardContainer.revalidate();
     cardContainer.repaint();
-  }
-
-  void centerComponentInScrollPane(Component component) {
-    SwingUtilities.invokeLater(() -> {
-      if (!component.isShowing()) {
-        return;
-      }
-
-      Point componentPos = SwingUtilities.convertPoint(
-          component.getParent(),
-          component.getLocation(),
-          cardPanel
-      );
-
-      JViewport viewport = cardScrollPane.getViewport();
-      int topMargin = 10;
-
-      int maxScrollY = Math.max(0, cardPanel.getPreferredSize().height - viewport.getHeight());
-
-      int targetY = Math.max(0, Math.min(componentPos.y - topMargin, maxScrollY));
-
-      int startY = viewport.getViewPosition().y;
-      int distance = targetY - startY;
-
-      if (Math.abs(distance) < 5) {
-        viewport.setViewPosition(new Point(0, targetY));
-        return;
-      }
-
-      final int DURATION = 500;
-      final int DELAY = 15;
-      final long startTime = System.currentTimeMillis();
-
-      javax.swing.Timer timer = new javax.swing.Timer(DELAY, null);
-      timer.addActionListener(e -> {
-        long now = System.currentTimeMillis();
-        long elapsed = now - startTime;
-        float progress = (float) elapsed / DURATION;
-
-        if (progress >= 1.0f) {
-          viewport.setViewPosition(new Point(0, targetY));
-          timer.stop();
-        } else {
-          double ease = 0.5 * (1 - Math.cos(progress * Math.PI));
-          int newY = (int) (startY + (distance * ease));
-
-          newY = Math.max(0, Math.min(newY, maxScrollY));
-
-          viewport.setViewPosition(new Point(0, newY));
-        }
-      });
-      timer.start();
-    });
   }
 }

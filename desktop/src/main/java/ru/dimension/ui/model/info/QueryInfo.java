@@ -1,5 +1,6 @@
 package ru.dimension.ui.model.info;
 
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
 import lombok.Data;
@@ -25,4 +26,5 @@ public class QueryInfo {
 
   private DBType dbType;
   private long deltaLocalServerTime;
+  private ZoneId serverZoneId = ZoneId.systemDefault();
 }

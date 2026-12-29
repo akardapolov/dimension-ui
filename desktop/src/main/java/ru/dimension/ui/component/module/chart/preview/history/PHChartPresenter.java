@@ -42,6 +42,8 @@ import ru.dimension.ui.model.function.NormFunction;
 import ru.dimension.ui.model.function.TimeRangeFunction;
 import ru.dimension.ui.model.info.gui.ChartInfo;
 import ru.dimension.ui.model.view.RangeHistory;
+import ru.dimension.ui.router.event.EventDispatcher;
+import ru.dimension.ui.router.listener.CollectStartStopListener;
 import ru.dimension.ui.state.ChartKey;
 import ru.dimension.ui.state.UIState;
 
@@ -97,6 +99,7 @@ public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements 
         executor,
         () -> {
           clearChartPanel();
+          disposeChart();
 
           chart = createChartInstance(topMapSelected);
 
@@ -199,7 +202,16 @@ public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements 
     ProfileTaskQueryKey key = model.getKey();
     DStore dStore = model.getDStore();
 
-    return new HistorySCP(dStore, config, key, topMapSelected, true);
+    return bindSelectionHint(new HistorySCP(dStore, config, key, topMapSelected, true));
+  }
+
+  private SCP bindSelectionHint(SCP chartInstance) {
+    chartInstance.setOnSelectionAttempt(this::handleSelectionAttempt);
+    return chartInstance;
+  }
+
+  private void handleSelectionAttempt() {
+    javax.swing.SwingUtilities.invokeLater(() -> view.highlightDetailsButton());
   }
 
   private ChartConfig buildChartConfig() {
@@ -251,6 +263,7 @@ public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements 
     config.setChartInfo(chartInfoCopy);
     config.setQueryInfo(model.getQueryInfo());
     config.setSelectionWheelEnabled(false);
+    config.setSelectionEnabled(false);
 
     return config;
   }
@@ -396,21 +409,42 @@ public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements 
     ChartKey chartKey = model.getChartKey();
     Destination destinationRealtime = getDestination(Panel.REALTIME, chartKey);
     Destination destinationHistory = getDestination(Panel.HISTORY, chartKey);
-    Destination destinationInsight = getDestination(Panel.INSIGHT, chartKey);
     broker.addReceiver(destinationRealtime, chartModule.getPresenter());
     broker.addReceiver(destinationHistory, chartModule.getPresenter());
-    broker.addReceiver(destinationInsight, chartModule.getPresenter());
 
     if (detailDialogConsumer != null) {
       detailDialogConsumer.accept(dialog);
     }
+
+    EventDispatcher eventDispatcher = ServiceLocator.get(EventDispatcher.class);
+
+    CollectStartStopListener breakdownDialogListener = new CollectStartStopListener() {
+      @Override
+      public void fireOnStartCollect(ProfileTaskQueryKey collectKey) {
+      }
+
+      @Override
+      public void fireOnStopCollect(ProfileTaskQueryKey collectKey) {
+        if (dialog.isVisible()
+            && chartModule.isReadyRealTimeUpdate()
+            && chartModule.getPresenter().getModel().getKey().equals(collectKey)) {
+          try {
+            chartModule.loadData();
+          } catch (Exception e) {
+            log.error("Error loading data in breakdown detail dialog", e);
+          }
+        }
+      }
+    };
+
+    eventDispatcher.addCollectStartStopBreakdownListener(model.getKey(), breakdownDialogListener);
 
     dialog.addWindowListener(new java.awt.event.WindowAdapter() {
       @Override
       public void windowClosed(java.awt.event.WindowEvent e) {
         broker.deleteReceiver(destinationRealtime, chartModule.getPresenter());
         broker.deleteReceiver(destinationHistory, chartModule.getPresenter());
-        broker.deleteReceiver(destinationInsight, chartModule.getPresenter());
+        eventDispatcher.removeCollectStartStopBreakdownListener(model.getKey());
 
         if (detailDialogConsumer != null) {
           detailDialogConsumer.accept(null);

@@ -17,8 +17,6 @@ import ru.dimension.ui.component.model.ChartLegendState;
 import ru.dimension.ui.component.module.api.ModuleView;
 import ru.dimension.ui.component.module.chart.main.unit.HistoryUnitPresenter;
 import ru.dimension.ui.component.module.chart.main.unit.HistoryUnitView;
-import ru.dimension.ui.component.module.chart.main.unit.InsightUnitPresenter;
-import ru.dimension.ui.component.module.chart.main.unit.InsightUnitView;
 import ru.dimension.ui.component.module.chart.main.unit.RealtimeUnitPresenter;
 import ru.dimension.ui.component.module.chart.main.unit.RealtimeUnitView;
 import ru.dimension.ui.model.chart.ChartRange;
@@ -39,32 +37,26 @@ public class ChartPresenter implements MessageAction {
 
   private final RealtimeUnitView realtimeUnitView;
   private final HistoryUnitView historyUnitView;
-  private final InsightUnitView insightUnitView;
 
   private final RealtimeUnitPresenter realtimeUnit;
   private final HistoryUnitPresenter historyUnit;
-  private final InsightUnitPresenter insightUnit;
 
   public ChartPresenter(MessageBroker.Component component,
                         ChartModel model,
                         ModuleView moduleView,
                         RealtimeUnitView realtimeUnitView,
-                        HistoryUnitView historyUnitView,
-                        InsightUnitView insightUnitView) {
+                        HistoryUnitView historyUnitView) {
     this.component = component;
     this.model = model;
     this.moduleView = moduleView;
     this.realtimeUnitView = realtimeUnitView;
     this.historyUnitView = historyUnitView;
-    this.insightUnitView = insightUnitView;
 
     this.realtimeUnit = new RealtimeUnitPresenter(component, model, this.realtimeUnitView, executor);
     this.historyUnit = new HistoryUnitPresenter(component, model, this.historyUnitView, executor);
-    this.insightUnit = new InsightUnitPresenter(component, model, this.insightUnitView, executor);
 
     this.realtimeUnit.initializePresenter();
     this.historyUnit.initializePresenter();
-    this.insightUnit.initializePresenter();
   }
 
 
@@ -76,10 +68,6 @@ public class ChartPresenter implements MessageAction {
     historyUnit.initializeIfNeeded();
   }
 
-  public void initInsightUnitIfNeeded() {
-    insightUnit.initializeIfNeeded();
-  }
-
   public void handleLegendChangeAll(ChartLegendState chartLegendState) {
     boolean show = ChartLegendState.SHOW.equals(chartLegendState);
     handleLegendChangeAll(show);
@@ -88,7 +76,6 @@ public class ChartPresenter implements MessageAction {
   public void handleLegendChangeAll(Boolean showLegend) {
     realtimeUnit.handleLegendChangeAll(showLegend);
     historyUnit.handleLegendChangeAll(showLegend);
-    insightUnit.handleLegendChangeAll(showLegend);
   }
 
   public void setActiveTab(MessageBroker.Panel panel) {
@@ -127,16 +114,18 @@ public class ChartPresenter implements MessageAction {
     return realtimeUnit.isReadyUpdate();
   }
 
+  public void dispose() {
+    realtimeUnit.dispose();
+  }
+
   public void refreshSeriesColors() {
     realtimeUnit.refreshSeriesColors();
     historyUnit.refreshSeriesColors();
-    insightUnit.refreshSeriesColors();
   }
 
   public void refreshAxisSettings() {
     realtimeUnit.refreshAxisSettings();
     historyUnit.refreshAxisSettings();
-    insightUnit.refreshAxisSettings();
   }
 
   @Override
@@ -152,10 +141,6 @@ public class ChartPresenter implements MessageAction {
       case HISTORY -> {
         historyUnit.initializeIfNeeded();
         historyUnit.handleFilterChange(topMapSelected, seriesColorMap);
-      }
-      case INSIGHT -> {
-        insightUnit.initializeIfNeeded();
-        insightUnit.handleFilterChange(topMapSelected, seriesColorMap);
       }
       default -> log.warn("Unsupported panel {}", panel);
     }

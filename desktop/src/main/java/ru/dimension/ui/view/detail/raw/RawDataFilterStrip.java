@@ -50,6 +50,7 @@ public class RawDataFilterStrip extends JPanel {
 
   private Popup currentPopup;
   private Consumer<Set<String>> filterChangeListener;
+  private boolean singleSelectionMode;
 
   public RawDataFilterStrip() {
     super(new BorderLayout());
@@ -79,6 +80,16 @@ public class RawDataFilterStrip extends JPanel {
 
   public void setFilterChangeListener(Consumer<Set<String>> listener) {
     this.filterChangeListener = listener;
+  }
+
+  public void setSingleSelectionMode(boolean singleSelectionMode) {
+    this.singleSelectionMode = singleSelectionMode;
+    if (singleSelectionMode && activeFilters.size() > 1) {
+      String first = activeFilters.iterator().next();
+      activeFilters.clear();
+      activeFilters.add(first);
+      allButtons.forEach(btn -> btn.setSelected(activeFilters.contains(btn.getSeriesKey())));
+    }
   }
 
   public void loadSeries(Map<String, Color> seriesColors) {
@@ -127,6 +138,22 @@ public class RawDataFilterStrip extends JPanel {
 
   public boolean hasActiveFilters() {
     return !activeFilters.isEmpty();
+  }
+
+  public void setSelectedKeys(Set<String> keys) {
+    activeFilters.clear();
+    if (keys != null) {
+      for (String k : keys) {
+        if (seriesColorMap.containsKey(k)) {
+          activeFilters.add(k);
+          if (singleSelectionMode) {
+            break;
+          }
+        }
+      }
+    }
+    allButtons.forEach(btn -> btn.setSelected(activeFilters.contains(btn.getSeriesKey())));
+    relayout();
   }
 
   public void clearFilters() {
@@ -352,10 +379,20 @@ public class RawDataFilterStrip extends JPanel {
 
   private void onToggle(FilterToggleButton btn) {
     String key = btn.getSeriesKey();
-    if (btn.isSelected()) {
-      activeFilters.add(key);
+    if (singleSelectionMode) {
+      if (btn.isSelected()) {
+        activeFilters.clear();
+        activeFilters.add(key);
+        allButtons.forEach(b -> b.setSelected(key.equals(b.getSeriesKey())));
+      } else {
+        activeFilters.remove(key);
+      }
     } else {
-      activeFilters.remove(key);
+      if (btn.isSelected()) {
+        activeFilters.add(key);
+      } else {
+        activeFilters.remove(key);
+      }
     }
     log.debug("Filter toggled: {} = {}, active filters: {}", key, btn.isSelected(), activeFilters);
     fireFilterChanged();
@@ -404,6 +441,9 @@ public class RawDataFilterStrip extends JPanel {
       popupBtn.addActionListener(ev -> {
         original.setSelected(popupBtn.isSelected());
         onToggle(original);
+        if (singleSelectionMode) {
+          dismissPopup();
+        }
       });
       popupContent.add(popupBtn);
     }

@@ -39,6 +39,8 @@ public class EventDispatcherImpl implements EventDispatcher {
       new ConcurrentHashMap<>();
   private final Map<ProfileTaskQueryKey, CollectStartStopListener> collectStartStopZoomListenerMap =
       new ConcurrentHashMap<>();
+  private final Map<ProfileTaskQueryKey, CollectStartStopListener> collectStartStopBreakdownListenerMap =
+      new ConcurrentHashMap<>();
 
   @Inject
   public EventDispatcherImpl() {
@@ -124,11 +126,23 @@ public class EventDispatcherImpl implements EventDispatcher {
   }
 
   @Override
+  public void addCollectStartStopBreakdownListener(ProfileTaskQueryKey profileTaskQueryKey,
+                                                    CollectStartStopListener collectStartStopListener) {
+    collectStartStopBreakdownListenerMap.put(profileTaskQueryKey, collectStartStopListener);
+  }
+
+  @Override
+  public void removeCollectStartStopBreakdownListener(ProfileTaskQueryKey profileTaskQueryKey) {
+    collectStartStopBreakdownListenerMap.remove(profileTaskQueryKey);
+  }
+
+  @Override
   public void fireOnStartCollect(ProfileTaskQueryKey profileTaskQueryKey) {
     fireStartCollect(collectStartStopListenerMap.get(profileTaskQueryKey), profileTaskQueryKey);
     fireStartCollect(collectStartStopPreviewListenerMap.get(profileTaskQueryKey), profileTaskQueryKey);
     fireStartCollect(collectStartStopDashboardListenerMap.get(profileTaskQueryKey), profileTaskQueryKey);
     fireStartCollect(collectStartStopZoomListenerMap.get(profileTaskQueryKey), profileTaskQueryKey);
+    fireStartCollect(collectStartStopBreakdownListenerMap.get(profileTaskQueryKey), profileTaskQueryKey);
   }
 
   @Override
@@ -137,6 +151,7 @@ public class EventDispatcherImpl implements EventDispatcher {
     fireStopCollect(collectStartStopPreviewListenerMap.get(profileTaskQueryKey), profileTaskQueryKey);
     fireStopCollect(collectStartStopDashboardListenerMap.get(profileTaskQueryKey), profileTaskQueryKey);
     fireStopCollect(collectStartStopZoomListenerMap.get(profileTaskQueryKey), profileTaskQueryKey);
+    fireStopCollect(collectStartStopBreakdownListenerMap.get(profileTaskQueryKey), profileTaskQueryKey);
   }
 
   private void fireStartCollect(CollectStartStopListener listener, ProfileTaskQueryKey key) {

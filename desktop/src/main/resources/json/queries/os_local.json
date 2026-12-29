@@ -1,8 +1,8 @@
 {
   "text": "",
-  "description": "Local OS statistics: CPU, memory, swap, processes",
+  "description": "Local OS statistics: CPU, memory, swap, top processes and process maps",
   "gatherDataMode": "BY_CLIENT_OS",
   "metricList": [],
   "id": 1011,
-  "name": "OS local"
+  "name": "OS local - All"
 }

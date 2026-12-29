@@ -31,8 +31,6 @@ import ru.dimension.ui.manager.ConfigurationManager;
 import ru.dimension.ui.manager.ConnectionPoolManager;
 import ru.dimension.ui.manager.ProfileManager;
 import ru.dimension.ui.manager.ReportManager;
-import ru.dimension.ui.model.ProfileTaskQueryKey;
-import ru.dimension.ui.model.info.TaskInfo;
 import ru.dimension.ui.router.event.EventDispatcher;
 import ru.dimension.ui.state.SqlQueryState;
 import ru.dimension.ui.view.structure.ConfigView;
@@ -221,28 +219,22 @@ public class BaseFrame extends JFrame {
   }
 
   private void shutdownApplication() {
-    stopAllRunningTasks();
-    cleanupResources();
+    try {
+      stopAllRunningTasks();
+    } catch (RuntimeException e) {
+      log.error("Failed to stop task executors on shutdown", e);
+    } finally {
+      try {
+        cleanupResources();
+      } catch (RuntimeException e) {
+        log.error("Failed to clean up resources on shutdown", e);
+      }
+    }
     System.exit(0);
   }
 
   private void stopAllRunningTasks() {
-    profileManager.getProfileInfoList().forEach(profileInfo ->
-                                                    profileInfo.getTaskInfoList().forEach(taskId -> {
-                                                      TaskInfo taskInfo = profileManager.getTaskInfoById(taskId);
-                                                      log.info("Stopping all queries for task: {}", taskInfo.getName());
-
-                                                      taskInfo.getQueryInfoList().forEach(queryId -> {
-                                                        ProfileTaskQueryKey key = new ProfileTaskQueryKey(
-                                                            profileInfo.getId(),
-                                                            taskInfo.getId(),
-                                                            queryId
-                                                        );
-                                                        taskExecutorPool.stop(key);
-                                                        taskExecutorPool.remove(key);
-                                                      });
-                                                    })
-    );
+    taskExecutorPool.stopAll();
   }
 
   private void cleanupResources() {

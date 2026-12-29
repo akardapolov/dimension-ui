@@ -14,17 +14,17 @@ import ru.dimension.ui.component.block.RealTimeConfigBlock;
 import ru.dimension.ui.component.broker.MessageBroker;
 import ru.dimension.ui.component.module.base.BaseUnitView;
 import ru.dimension.ui.component.module.preview.spi.PreviewMode;
+import ru.dimension.ui.component.panel.CollectStatusPanel;
 import ru.dimension.ui.component.panel.FunctionPanel;
 import ru.dimension.ui.component.panel.LegendPanel;
 import ru.dimension.ui.component.panel.popup.action.ActionPanel;
 import ru.dimension.ui.component.panel.popup.filter.FilterPanel;
 import ru.dimension.ui.component.panel.range.RealTimeRangePanel;
+import ru.dimension.ui.helper.DetailsButtonHint;
 
 @Log4j2
 @Getter
 public class PRChartView extends BaseUnitView {
-  private static final Dimension dimension = new Dimension(100, 200);
-
   private final MessageBroker.Component component;
 
   private final FunctionPanel realTimeFunctionPanel;
@@ -33,6 +33,9 @@ public class PRChartView extends BaseUnitView {
   private final FilterPanel realTimeFilterPanel;
   private final ActionPanel realTimeActionPanel;
   private final JButton detailsButton;
+
+  @Getter
+  private final CollectStatusPanel realTimeCollectStatusPanel;
 
   private final PreviewMode previewMode;
 
@@ -49,6 +52,7 @@ public class PRChartView extends BaseUnitView {
     this.realTimeFilterPanel = new FilterPanel(component);
     this.realTimeActionPanel = new ActionPanel(component);
     this.detailsButton = new JButton("Details");
+    this.realTimeCollectStatusPanel = new CollectStatusPanel();
     syncButtonSize(realTimeActionPanel.getButton(), detailsButton);
 
     if (previewMode == PreviewMode.PREVIEW) {
@@ -57,20 +61,20 @@ public class PRChartView extends BaseUnitView {
           realTimeRangePanel,
           realTimeLegendPanel,
           realTimeActionPanel,
-          detailsButton
+          detailsButton,
+          realTimeCollectStatusPanel
       );
     } else {
       this.realTimeConfigBlock = new RealTimeConfigBlock(
           realTimeFunctionPanel,
           realTimeRangePanel,
-          realTimeLegendPanel
+          realTimeLegendPanel,
+          realTimeCollectStatusPanel
       );
     }
 
     getConfigPanel().setLayout(new BorderLayout());
     getConfigPanel().add(realTimeConfigBlock, BorderLayout.CENTER);
-
-    getConfigChartSplitPane().setPreferredSize(dimension);
 
     SwingUtilities.invokeLater(() -> {
       int h = realTimeConfigBlock.getPreferredSize().height;
@@ -104,6 +108,10 @@ public class PRChartView extends BaseUnitView {
 
   public void setDetailsButtonAction(ActionListener listener) {
     detailsButton.addActionListener(listener);
+  }
+
+  public void highlightDetailsButton() {
+    DetailsButtonHint.show(detailsButton);
   }
 
   private void syncButtonSize(JButton actionButton, JButton detailsButton) {

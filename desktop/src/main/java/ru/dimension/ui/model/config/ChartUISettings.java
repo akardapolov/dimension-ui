@@ -6,6 +6,16 @@ import lombok.Data;
 @Data
 public class ChartUISettings {
 
+  public static final int MIN_CHART_HEIGHT = 100;
+  public static final int MAX_CHART_HEIGHT = 4000;
+  public static final int DEFAULT_CHART_HEIGHT = 200;
+  public static final int MIN_CHART_DETAIL_SPLIT_PERCENT = 10;
+  public static final int MAX_CHART_DETAIL_SPLIT_PERCENT = 90;
+  public static final int DEFAULT_CHART_DETAIL_SPLIT_PERCENT = 50;
+  public static final int MIN_COLLECT_STATUS_RECOVERY_TICKS = 1;
+  public static final int MAX_COLLECT_STATUS_RECOVERY_TICKS = 120;
+  public static final int DEFAULT_COLLECT_STATUS_RECOVERY_TICKS = 10;
+
   @SerializedName(value = "hideCustomLegend")
   private boolean hideCustomLegend = true;
 
@@ -50,5 +60,14 @@ public class ChartUISettings {
 
   @SerializedName(value = "valueAxisFixedWidth")
   private int valueAxisFixedWidth = 50;
+
+  @SerializedName(value = "chartHeight")
+  private int chartHeight = DEFAULT_CHART_HEIGHT;
+
+  @SerializedName(value = "chartDetailSplitPercent")
+  private int chartDetailSplitPercent = DEFAULT_CHART_DETAIL_SPLIT_PERCENT;
+
+  @SerializedName(value = "collectStatusRecoveryTicks")
+  private int collectStatusRecoveryTicks = DEFAULT_COLLECT_STATUS_RECOVERY_TICKS;
 
 }

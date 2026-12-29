@@ -3,6 +3,10 @@ package ru.dimension.ui.component.module.adhoc.charts;
 import static ru.dimension.ui.helper.ProgressBarHelper.createProgressBar;
 import static ru.dimension.ui.laf.LafColorGroup.REPORT;
 
+import java.awt.Component;
+import java.awt.Insets;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -15,6 +19,7 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
 import javax.swing.border.EtchedBorder;
 import org.jdesktop.swingx.JXTaskPane;
 import org.jdesktop.swingx.JXTaskPaneContainer;
@@ -22,6 +27,7 @@ import org.jdesktop.swingx.VerticalLayout;
 import org.painlessgridbag.PainlessGridBag;
 import ru.dimension.ui.component.module.adhoc.AdHocChartModule;
 import ru.dimension.ui.component.module.adhoc.raw.AdHocRawPanel;
+import ru.dimension.ui.helper.ChartCardRevealHelper;
 import ru.dimension.ui.helper.GUIHelper;
 import ru.dimension.ui.helper.PGHelper;
 import ru.dimension.ui.helper.SwingTaskRunner;
@@ -29,9 +35,13 @@ import ru.dimension.ui.laf.LaF;
 
 public class AdHocChartsView extends JPanel {
 
+  private static final int MIN_FILL_HEIGHT = 300;
+
   private final JTabbedPane tabbedPane;
   private final Map<String, JPanel> tabPanels;
   private final Map<String, JXTaskPaneContainer> tabContainers;
+  private final Map<String, JScrollPane> tabScrollPanes;
+  private final Map<String, Integer> tabFill;
   private final Map<Integer, List<String>> connectionTabKeys;
 
   private Consumer<String> tabChangeListener;
@@ -44,6 +54,8 @@ public class AdHocChartsView extends JPanel {
     tabbedPane = new JTabbedPane();
     tabPanels = new HashMap<>();
     tabContainers = new HashMap<>();
+    tabScrollPanes = new HashMap<>();
+    tabFill = new HashMap<>();
     connectionTabKeys = new HashMap<>();
 
     setBorder(new EtchedBorder());
@@ -72,6 +84,7 @@ public class AdHocChartsView extends JPanel {
         tabChangeListener.accept(globalKey);
       }
     }
+    SwingUtilities.invokeLater(this::updateFill);
   }
 
   public void addChartCard(String tabKey,
@@ -83,6 +96,10 @@ public class AdHocChartsView extends JPanel {
     JPanel tabPanel = getOrCreateTabPanel(tabKey, globalKey, connectionId);
 
     JXTaskPaneContainer container = tabContainers.get(tabKey);
+    Integer fill = tabFill.get(tabKey);
+    if (fill != null && fill > 0) {
+      taskPane.setFillHeight(fill);
+    }
     container.add(taskPane);
     container.revalidate();
     container.repaint();
@@ -101,7 +118,13 @@ public class AdHocChartsView extends JPanel {
           onComplete.accept(null, e);
         },
         () -> createProgressBar("Loading, please wait..."),
-        () -> onComplete.accept(taskPane, null)
+        () -> {
+          onComplete.accept(taskPane, null);
+          SwingUtilities.invokeLater(() -> {
+            updateFill();
+            taskPane.applyDividersOnce();
+          });
+        }
     );
   }
 
@@ -151,6 +174,15 @@ public class AdHocChartsView extends JPanel {
       JScrollPane scrollPane = new JScrollPane(containerPanel);
       GUIHelper.setScrolling(scrollPane);
 
+      scrollPane.getViewport().addComponentListener(new ComponentAdapter() {
+        @Override
+        public void componentResized(ComponentEvent e) {
+          updateFill();
+        }
+      });
+
+      tabScrollPanes.put(tabKey, scrollPane);
+
       JPanel panel = new JPanel();
       panel.putClientProperty("globalKey", globalKey);
       panel.putClientProperty("connectionId", connectionId);
@@ -176,12 +208,69 @@ public class AdHocChartsView extends JPanel {
     });
   }
 
+  private void updateFill() {
+    for (Map.Entry<String, JXTaskPaneContainer> entry : tabContainers.entrySet()) {
+      String tabKey = entry.getKey();
+      JXTaskPaneContainer container = entry.getValue();
+      JScrollPane scrollPane = tabScrollPanes.get(tabKey);
+      if (scrollPane == null) {
+        continue;
+      }
+
+      int target = computeFill(scrollPane, container);
+      if (target <= 0) {
+        continue;
+      }
+      Integer previous = tabFill.get(tabKey);
+      if (previous != null && previous == target) {
+        continue;
+      }
+      tabFill.put(tabKey, target);
+
+      for (Component card : container.getComponents()) {
+        if (card instanceof AdHocChartModule module) {
+          module.setFillHeight(target);
+        }
+      }
+      container.revalidate();
+
+      for (Component card : container.getComponents()) {
+        if (card instanceof AdHocChartModule module) {
+          SwingUtilities.invokeLater(module::applyDividersOnce);
+        }
+      }
+    }
+  }
+
+  private int computeFill(JScrollPane scrollPane, JXTaskPaneContainer container) {
+    int extent = scrollPane.getViewport().getExtentSize().height;
+    if (extent <= 0) {
+      return -1;
+    }
+    Component view = scrollPane.getViewport().getView();
+    Insets viewInsets = view instanceof JComponent component
+        ? component.getInsets() : new Insets(0, 0, 0, 0);
+    Insets containerInsets = container.getInsets();
+    int available = extent - viewInsets.top - viewInsets.bottom
+        - containerInsets.top - containerInsets.bottom;
+    return Math.max(MIN_FILL_HEIGHT, available);
+  }
+
+  public void revealChartCard(String tabKey, JXTaskPane taskPane) {
+    JScrollPane scrollPane = tabScrollPanes.get(tabKey);
+    if (scrollPane == null) {
+      return;
+    }
+    ChartCardRevealHelper.revealCentered(taskPane, scrollPane.getViewport());
+  }
+
   public void removeChartCard(String tabKey, JComponent component) {
     JXTaskPaneContainer container = tabContainers.get(tabKey);
     if (container != null && component != null) {
       container.remove(component);
       container.revalidate();
       container.repaint();
+      updateFill();
 
       if (container.getComponentCount() == 0) {
         JPanel panel = tabPanels.get(tabKey);
@@ -201,6 +290,8 @@ public class AdHocChartsView extends JPanel {
         tabbedPane.remove(tabPanels.get(tabKey));
         tabPanels.remove(tabKey);
         tabContainers.remove(tabKey);
+        tabScrollPanes.remove(tabKey);
+        tabFill.remove(tabKey);
       }
     }
   }
@@ -216,6 +307,8 @@ public class AdHocChartsView extends JPanel {
       if (container != null) {
         container.removeAll();
       }
+      tabScrollPanes.remove(tabKey);
+      tabFill.remove(tabKey);
 
       JPanel panel = tabPanels.remove(tabKey);
       if (panel != null) {
@@ -225,12 +318,15 @@ public class AdHocChartsView extends JPanel {
 
     tabbedPane.revalidate();
     tabbedPane.repaint();
+    SwingUtilities.invokeLater(this::updateFill);
   }
 
   public void clearAllCharts() {
     tabbedPane.removeAll();
     tabPanels.clear();
     tabContainers.clear();
+    tabScrollPanes.clear();
+    tabFill.clear();
     connectionTabKeys.clear();
   }
 
@@ -260,6 +356,8 @@ public class AdHocChartsView extends JPanel {
   public void removeTabByKey(String tabKey) {
     JPanel panel = tabPanels.remove(tabKey);
     tabContainers.remove(tabKey);
+    tabScrollPanes.remove(tabKey);
+    tabFill.remove(tabKey);
 
     if (panel != null) {
       Integer connectionId = (Integer) panel.getClientProperty("connectionId");
@@ -273,6 +371,7 @@ public class AdHocChartsView extends JPanel {
       tabbedPane.remove(panel);
       tabbedPane.revalidate();
       tabbedPane.repaint();
+      SwingUtilities.invokeLater(this::updateFill);
     }
   }
 

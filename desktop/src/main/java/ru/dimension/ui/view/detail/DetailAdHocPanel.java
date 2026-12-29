@@ -29,7 +29,6 @@ import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.ui.component.broker.MessageBroker;
 import ru.dimension.ui.component.chart.ChartConfig;
 import ru.dimension.ui.component.chart.SCP;
-import ru.dimension.ui.component.chart.history.HistoryAdHocSCP;
 import ru.dimension.ui.component.module.PreviewModule;
 import ru.dimension.ui.component.module.analyze.DetailAction;
 import ru.dimension.ui.component.module.chart.preview.DetailChartContext;
@@ -37,7 +36,6 @@ import ru.dimension.ui.component.module.preview.spi.RunMode;
 import ru.dimension.ui.helper.DateHelper;
 import ru.dimension.ui.helper.ProgressBarHelper;
 import ru.dimension.ui.model.AdHocKey;
-import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.chart.ChartType;
 import ru.dimension.ui.model.column.DimensionValuesNames;
 import ru.dimension.ui.model.config.Metric;
@@ -48,7 +46,6 @@ import ru.dimension.ui.model.info.TableInfo;
 import ru.dimension.ui.model.info.gui.ChartInfo;
 import ru.dimension.ui.model.view.RangeHistory;
 import ru.dimension.ui.model.view.SeriesType;
-import ru.dimension.ui.view.detail.insight.InsightPanel;
 import ru.dimension.ui.view.detail.pivot.MainPivotDashboardPanel;
 import ru.dimension.ui.view.detail.raw.RawDataAdHocPanel;
 import ru.dimension.ui.view.detail.top.MainTopDashboardPanel;
@@ -60,7 +57,6 @@ public class DetailAdHocPanel extends JPanel implements IDetailPanel, DetailActi
   private static final String TAB_TITLE_PIVOT = "Pivot";
   private static final String TAB_TITLE_RAW = "Raw";
   private static final String TAB_TITLE_BREAKDOWN = "Breakdown";
-  private static final String TAB_TITLE_INSIGHT = "Insight";
 
   private final JPanel mainPanel;
 
@@ -80,6 +76,8 @@ public class DetailAdHocPanel extends JPanel implements IDetailPanel, DetailActi
   private Map<CProfile, LinkedHashSet<String>> topMapSelected;
 
   private final ScheduledExecutorService scheduledExecutorService = Executors.newScheduledThreadPool(10);
+
+  private int lastSelectedTabIndex = 0;
 
   public DetailAdHocPanel(DStore dStore,
                           QueryInfo queryInfo,
@@ -141,7 +139,6 @@ public class DetailAdHocPanel extends JPanel implements IDetailPanel, DetailActi
 
       JPanel rawPlaceholder = new JPanel(new BorderLayout());
       JPanel breakdownPlaceholder = new JPanel(new BorderLayout());
-      JPanel insightPlaceholder = new JPanel(new BorderLayout());
 
       addTopTab(tabs, begin, end, actualTopMapSelected);
       addPivotTab(tabs, begin, end);
@@ -150,7 +147,6 @@ public class DetailAdHocPanel extends JPanel implements IDetailPanel, DetailActi
       addRangeTab(tabs, begin, end);
 
       tabs.addTab(TAB_TITLE_BREAKDOWN, breakdownPlaceholder);
-      tabs.addTab(TAB_TITLE_INSIGHT, insightPlaceholder);
 
       tabs.addChangeListener(e -> {
         JTabbedPane source = (JTabbedPane) e.getSource();
@@ -159,19 +155,25 @@ public class DetailAdHocPanel extends JPanel implements IDetailPanel, DetailActi
           return;
         }
 
+        lastSelectedTabIndex = selectedIndex;
+
         if (source.getComponentAt(selectedIndex) == rawPlaceholder) {
           initializeRawTab(source, selectedIndex, rawPlaceholder, begin, end);
         } else if (source.getComponentAt(selectedIndex) == breakdownPlaceholder) {
           initializeBreakdownTab(source, selectedIndex, breakdownPlaceholder, begin, end, actualTopMapSelected);
-        } else if (source.getComponentAt(selectedIndex) == insightPlaceholder) {
-          initializeInsightTab(source, selectedIndex, insightPlaceholder, begin, end, actualTopMapSelected);
         }
       });
 
       displayTabs(tabs);
+      restoreSelectedTab(tabs);
     } catch (Exception exception) {
       log.catching(exception);
     }
+  }
+
+  private void restoreSelectedTab(JTabbedPane tabs) {
+    int selectedIndex = Math.min(lastSelectedTabIndex, Math.max(0, tabs.getTabCount() - 1));
+    tabs.setSelectedIndex(selectedIndex);
   }
 
   private Map<CProfile, LinkedHashSet<String>> resolveTopMapSelected() {
@@ -275,48 +277,6 @@ public class DetailAdHocPanel extends JPanel implements IDetailPanel, DetailActi
     chartInfoCopy.setCustomBegin(begin);
     chartInfoCopy.setCustomEnd(end);
     return chartInfoCopy;
-  }
-
-  private void initializeInsightTab(JTabbedPane sourceTabbedPane,
-                                    int selectedIndex,
-                                    JPanel insightPlaceholder,
-                                    long begin,
-                                    long end,
-                                    Map<CProfile, LinkedHashSet<String>> actualTopMapSelected) {
-    log.info("Lazy initializing '{}' tab content.", TAB_TITLE_INSIGHT);
-
-    insightPlaceholder.add(ProgressBarHelper.createProgressBar("Initializing..."), BorderLayout.CENTER);
-    insightPlaceholder.revalidate();
-    insightPlaceholder.repaint();
-
-    scheduledExecutorService.submit(() -> {
-      try {
-        ChartInfo chartInfoCopy = chartInfo.copy();
-        chartInfoCopy.setCustomBegin(begin);
-        chartInfoCopy.setCustomEnd(end);
-
-        ChartConfig config = buildChartConfig(chartInfoCopy);
-        ProfileTaskQueryKey key = new ProfileTaskQueryKey(0, 0, 0);
-
-        SCP chart = new HistoryAdHocSCP(dStore, config, key, actualTopMapSelected);
-        chart.loadSeriesColor(metric, seriesColorMap);
-        chart.initialize();
-
-        InsightPanel insightPanel = new InsightPanel(chart);
-
-        SwingUtilities.invokeLater(
-            () -> sourceTabbedPane.setComponentAt(selectedIndex, insightPanel));
-
-      } catch (Exception ex) {
-        log.catching(ex);
-        SwingUtilities.invokeLater(() -> {
-          JPanel errorPanel = new JPanel(new BorderLayout());
-          errorPanel.add(new JLabel("Error loading insights: " + ex.getMessage()),
-                         BorderLayout.CENTER);
-          sourceTabbedPane.setComponentAt(selectedIndex, errorPanel);
-        });
-      }
-    });
   }
 
   private void displayTabs(JTabbedPane tabs) {

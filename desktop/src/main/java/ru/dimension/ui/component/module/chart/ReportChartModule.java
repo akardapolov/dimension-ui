@@ -1,5 +1,6 @@
 package ru.dimension.ui.component.module.chart;
 
+import java.awt.Dimension;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import lombok.Getter;
@@ -27,6 +28,8 @@ import ru.dimension.ui.state.ChartKey;
 public class ReportChartModule extends JXTaskPane {
 
   private final MessageBroker.Component component;
+
+  private int fillHeight = -1;
 
   @Getter
   private final ReportChartModel model;
@@ -67,6 +70,27 @@ public class ReportChartModule extends JXTaskPane {
     view.getConfigChartSplitPane().setBorder(GUIHelper.getConfigureBorder(1));
 
     return () -> PGHelper.cellXYRemainder(this, view.getConfigChartSplitPane(), 1, false);
+  }
+
+  public void setFillHeight(int height) {
+    if (fillHeight != height) {
+      fillHeight = height;
+      revalidate();
+    }
+  }
+
+  @Override
+  public Dimension getPreferredSize() {
+    Dimension preferred = super.getPreferredSize();
+    if (fillHeight > 0 && !isCollapsed()) {
+      return new Dimension(preferred.width, fillHeight);
+    }
+    return preferred;
+  }
+
+  public void refreshAxisSettings() {
+    presenter.refreshAxisSettings();
+    view.applyHeightSettings();
   }
 
   public void handleLegendChange(ChartLegendState chartLegendState) {

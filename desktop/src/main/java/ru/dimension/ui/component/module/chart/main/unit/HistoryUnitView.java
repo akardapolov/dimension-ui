@@ -13,7 +13,6 @@ import ru.dimension.ui.component.module.base.BaseUnitView;
 import ru.dimension.ui.component.panel.FunctionPanel;
 import ru.dimension.ui.component.panel.LegendPanel;
 import ru.dimension.ui.component.panel.function.NormFunctionPanel;
-import ru.dimension.ui.component.panel.function.PercentileFunctionPanel;
 import ru.dimension.ui.component.panel.function.TimeRangeFunctionPanel;
 import ru.dimension.ui.component.panel.popup.action.ActionPanel;
 import ru.dimension.ui.component.panel.popup.filter.FilterPanel;
@@ -23,14 +22,12 @@ import ru.dimension.ui.component.panel.range.HistoryRangePanel;
 public class HistoryUnitView extends BaseUnitView {
 
   private int configDividerLocation = 32;
-  private int chartDividerLocation  = 250;
 
   private final MessageBroker.Component component;
 
   @Getter private final FunctionPanel          historyFunctionPanel;
   @Getter private final TimeRangeFunctionPanel historyTimeRangeFunctionPanel;
   @Getter private final NormFunctionPanel      historyNormFunctionPanel;
-  @Getter private final PercentileFunctionPanel historyPercentileFunctionPanel;
   @Getter private final HistoryRangePanel      historyRangePanel;
   @Getter private final LegendPanel            historyLegendPanel;
   @Getter private final FilterPanel            historyFilterPanel;
@@ -43,13 +40,11 @@ public class HistoryUnitView extends BaseUnitView {
 
     this.historyTimeRangeFunctionPanel  = new TimeRangeFunctionPanel();
     this.historyNormFunctionPanel       = new NormFunctionPanel();
-    this.historyPercentileFunctionPanel = new PercentileFunctionPanel();
 
     this.historyFunctionPanel = new FunctionPanel(
         getBoldLabel("Group: "),
         historyTimeRangeFunctionPanel,
-        historyNormFunctionPanel,
-        historyPercentileFunctionPanel);
+        historyNormFunctionPanel);
 
     this.historyRangePanel  = new HistoryRangePanel(getBoldLabel("Range: "));
     this.historyLegendPanel = new LegendPanel(getBoldLabel("Legend: "));
@@ -67,7 +62,6 @@ public class HistoryUnitView extends BaseUnitView {
     getConfigPanel().add(historyConfigBlock, BorderLayout.CENTER);
 
     getConfigChartSplitPane().setDividerLocation(configDividerLocation);
-    getChartDetailSplitPane().setDividerLocation(chartDividerLocation);
   }
 
   private JLabel getBoldLabel(String text) {

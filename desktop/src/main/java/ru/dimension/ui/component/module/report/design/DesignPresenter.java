@@ -472,6 +472,8 @@ public class DesignPresenter implements ActionListener, ListSelectionListener, M
             ChartCardState chartCardState = UIState.INSTANCE.getChartCardStateAll(model.getComponent().name());
             taskPane.setCollapsed(ChartCardState.EXPAND_ALL.equals(chartCardState));
 
+            view.revealChartCard(taskPane);
+
             view.updateButtonStates();
           });
         }
@@ -676,6 +678,8 @@ public class DesignPresenter implements ActionListener, ListSelectionListener, M
       ChartCardState chartCardState = UIState.INSTANCE.getChartCardStateAll(model.getComponent().name());
       taskPane.setCollapsed(ChartCardState.EXPAND_ALL.equals(chartCardState));
 
+      view.revealChartCard(taskPane);
+
       boolean hasChanges = hasConfigChanges();
       view.setEnabledButton(false, false, hasChanges, hasChanges, false);
     });
@@ -869,6 +873,19 @@ public class DesignPresenter implements ActionListener, ListSelectionListener, M
       SwingUtilities.invokeLater(() ->
                                      handleNeedSaveComment(new SaveCommentEvent(model.getComponent(), key, cProfile, comment))
       );
+    } else if (message.action() == Action.CHART_UI_SETTINGS_CHANGED) {
+      refreshChartSettings();
     }
+  }
+
+  private void refreshChartSettings() {
+    model.getChartPanes().values().forEach(chartMap ->
+        chartMap.values().forEach(chartModule -> {
+          try {
+            chartModule.refreshAxisSettings();
+          } catch (Exception e) {
+            log.error("Error refreshing settings for report chart: {}", chartModule.getTitle(), e);
+          }
+        }));
   }
 }

@@ -21,6 +21,7 @@ import ru.dimension.di.Assisted;
 import ru.dimension.ui.bus.EventBus;
 import ru.dimension.ui.bus.event.UpdateMetadataColumnsEvent;
 import ru.dimension.ui.collector.Collector;
+import ru.dimension.ui.collector.collect.prometheus.ExporterParser;
 import ru.dimension.ui.collector.http.HttpResponseFetcher;
 import ru.dimension.ui.component.broker.Message;
 import ru.dimension.ui.component.broker.MessageAction;
@@ -64,8 +65,13 @@ public class ManagePresenter implements ActionListener, MessageAction {
   private final HttpResponseFetcher httpResponseFetcher;
   private final EncryptDecrypt encryptDecrypt;
   private final DStore dStore;
+  private final ExporterParser exporterParser;
 
-  private final ScheduledExecutorService executorService = new ScheduledThreadPoolExecutor(1);
+  private final ScheduledExecutorService executorService = new ScheduledThreadPoolExecutor(1, r -> {
+    Thread t = new Thread(r, "manage-presenter");
+    t.setDaemon(true);
+    return t;
+  });
 
   // Variable 'key' is updated from the UI thread (MessageBroker)
   private ProfileTaskQueryKey key = new ProfileTaskQueryKey();
@@ -87,6 +93,7 @@ public class ManagePresenter implements ActionListener, MessageAction {
                          SqlQueryState sqlQueryState,
                          Collector collector,
                          EncryptDecrypt encryptDecrypt,
+                          ExporterParser exporterParser,
                          DStore dStore) {
     this.component = component;
     this.view = view;
@@ -101,6 +108,7 @@ public class ManagePresenter implements ActionListener, MessageAction {
     this.sqlQueryState = sqlQueryState;
     this.httpResponseFetcher = httpResponseFetcher;
     this.encryptDecrypt = encryptDecrypt;
+    this.exporterParser = exporterParser;
     this.dStore = dStore;
 
     setupListeners();
@@ -177,8 +185,6 @@ public class ManagePresenter implements ActionListener, MessageAction {
         String title = "Error for " + actionNameMessage.name() + " action";
         SwingUtilities.invokeLater(() ->
                                        DialogHelper.showErrorDialog(null, exception.getMessage(), title, exception));
-
-        throw new RuntimeException(exception);
       } finally {
         eventDispatcher.fireProgressbarVisible(ProgressbarState.HIDE);
       }
@@ -187,6 +193,13 @@ public class ManagePresenter implements ActionListener, MessageAction {
 
   private void actionPerformed(String actionName, ProfileTaskQueryKey key) {
     if (ActionName.START.name().equals(actionName)) {
+      boolean alreadyRunning = taskExecutorPool.hasProfile(key.getProfileId());
+      if (alreadyRunning) {
+        log.warn("Profile {} is already running, ignoring start", key.getProfileId());
+        setProfileStatusJLabel(key);
+        return;
+      }
+
       profileManager.setProfileInfoStatusById(key.getProfileId(), RunStatus.RUNNING);
       eventDispatcher.fireOnStartOnWorkspaceProfileView(key.getProfileId());
 
@@ -332,6 +345,10 @@ public class ManagePresenter implements ActionListener, MessageAction {
                 ProfileTaskQueryKey profileTaskQueryKey = new ProfileTaskQueryKey(
                     key.getProfileId(), taskInfo.getId(), queryInfo.getId());
 
+                if (taskExecutorPool.get(profileTaskQueryKey) != null) {
+                  throw new IllegalStateException("Task executor already exists for " + profileTaskQueryKey);
+                }
+
                 TaskExecutor taskExecutor =
                     new TaskExecutor(profileInfo, taskInfo, queryInfo, tableInfo, connectionInfo,
                                      connectionPoolManager,
@@ -339,6 +356,7 @@ public class ManagePresenter implements ActionListener, MessageAction {
                                      eventDispatcher,
                                      httpResponseFetcher,
                                      encryptDecrypt,
+                                     exporterParser,
                                      dStore);
 
                 taskExecutorPool.add(profileTaskQueryKey, taskExecutor);

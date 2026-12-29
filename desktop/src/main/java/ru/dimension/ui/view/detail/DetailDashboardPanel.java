@@ -12,6 +12,8 @@ import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -26,15 +28,18 @@ import lombok.extern.log4j.Log4j2;
 import org.jdesktop.swingx.JXTaskPane;
 import org.jfree.chart.util.IDetailPanel;
 import ru.dimension.db.core.DStore;
+import ru.dimension.db.metadata.DataType;
 import ru.dimension.db.model.profile.CProfile;
+import ru.dimension.db.model.profile.cstype.CType;
+import ru.dimension.db.model.profile.table.BType;
 import ru.dimension.ui.component.broker.MessageBroker;
 import ru.dimension.ui.component.chart.ChartConfig;
 import ru.dimension.ui.component.chart.SCP;
-import ru.dimension.ui.component.chart.history.HistorySCP;
 import ru.dimension.ui.component.module.PreviewModule;
 import ru.dimension.ui.component.module.analyze.DetailAction;
 import ru.dimension.ui.component.module.api.UnitView;
 import ru.dimension.ui.component.module.chart.main.unit.HistoryUnitView;
+import ru.dimension.ui.component.module.chart.percentile.PercentileTabPanel;
 import ru.dimension.ui.component.module.chart.preview.DetailChartContext;
 import ru.dimension.ui.component.module.chart.report.ReportChartView;
 import ru.dimension.ui.component.module.preview.spi.RunMode;
@@ -52,7 +57,6 @@ import ru.dimension.ui.model.view.RangeHistory;
 import ru.dimension.ui.model.view.SeriesType;
 import ru.dimension.ui.state.ChartKey;
 import ru.dimension.ui.state.SqlQueryState;
-import ru.dimension.ui.view.detail.insight.InsightPanel;
 import ru.dimension.ui.view.detail.pivot.MainPivotDashboardPanel;
 import ru.dimension.ui.view.detail.raw.RawDataDashboardPanel;
 import ru.dimension.ui.view.detail.top.MainTopDashboardPanel;
@@ -64,7 +68,7 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
   private static final String TAB_TITLE_PIVOT = "Pivot";
   private static final String TAB_TITLE_RAW = "Raw";
   private static final String TAB_TITLE_BREAKDOWN = "Breakdown";
-  private static final String TAB_TITLE_INSIGHT = "Insight";
+  private static final String TAB_TITLE_PERCENTILE = "Percentiles";
 
   private JPanel mainPanel;
 
@@ -80,13 +84,16 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
   private final Map<String, Color> seriesColorMap;
   @Setter
   private SeriesType seriesType;
+  @Setter
+  private Consumer<String> classPinListener;
   private final SqlQueryState sqlQueryState;
   private final DStore dStore;
 
   private Map<CProfile, LinkedHashSet<String>> topMapSelected;
-  private final boolean withInsightTab;
 
   private final ScheduledExecutorService scheduledExecutorService = Executors.newScheduledThreadPool(10);
+
+  private int lastSelectedTabIndex = 0;
 
   public DetailDashboardPanel(UnitView unitView,
                               ChartKey chartKey,
@@ -99,8 +106,7 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
                               SeriesType seriesType,
                               SqlQueryState sqlQueryState,
                               DStore dStore,
-                              Map<CProfile, LinkedHashSet<String>> topMapSelected,
-                              boolean withInsightTab) {
+                              Map<CProfile, LinkedHashSet<String>> topMapSelected) {
     this.unitView = unitView;
     this.chartKey = chartKey;
     this.queryInfo = queryInfo;
@@ -114,7 +120,6 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
     this.sqlQueryState = sqlQueryState;
     this.dStore = dStore;
     this.topMapSelected = topMapSelected;
-    this.withInsightTab = withInsightTab;
 
     this.executorService = Executors.newSingleThreadExecutor();
 
@@ -163,67 +168,77 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
       addRawTab(tabs, begin, end);
       addRangeTab(tabs, begin, end);
       addBreakdownTab(tabs, begin, end, actualTopMapSelected);
-      if (withInsightTab) {
-        addInsightTab(tabs, begin, end, actualTopMapSelected);
-      }
+      addPercentileTab(tabs, begin, end, actualTopMapSelected);
 
       displayTabs(tabs);
+      tabs.addChangeListener(e -> {
+        JTabbedPane source = (JTabbedPane) e.getSource();
+        lastSelectedTabIndex = source.getSelectedIndex();
+      });
+      restoreSelectedTab(tabs);
     } catch (Exception exception) {
       log.catching(exception);
     }
   }
 
-  private void addInsightTab(JTabbedPane tabs, long begin, long end, Map<CProfile, LinkedHashSet<String>> actualTopMapSelected) {
-    JPanel insightPlaceholder = new JPanel(new BorderLayout());
-    tabs.addTab(TAB_TITLE_INSIGHT, insightPlaceholder);
-
-    tabs.addChangeListener(e -> handleInsightTabSelection(e, insightPlaceholder, begin, end, actualTopMapSelected));
+  private void restoreSelectedTab(JTabbedPane tabs) {
+    int selectedIndex = Math.min(lastSelectedTabIndex, Math.max(0, tabs.getTabCount() - 1));
+    tabs.setSelectedIndex(selectedIndex);
   }
 
-  private void handleInsightTabSelection(javax.swing.event.ChangeEvent e, JPanel insightPlaceholder, long begin, long end, Map<CProfile, LinkedHashSet<String>> actualTopMapSelected) {
-    JTabbedPane sourceTabbedPane = (JTabbedPane) e.getSource();
-    int selectedIndex = sourceTabbedPane.getSelectedIndex();
-    if (selectedIndex == -1) {
+  private boolean isPercentileTabSupported() {
+    if (!RunMode.HISTORY.equals(resolveRunMode())) {
+      return false;
+    }
+
+    if (!BType.BERKLEYDB.equals(tableInfo.getBackendType())) {
+      return false;
+    }
+
+    GroupFunction groupFunction = metric.getSafeGroupFunction();
+    if (!(GroupFunction.SUM.equals(groupFunction)
+        || GroupFunction.AVG.equals(groupFunction)
+        || GroupFunction.COUNT.equals(groupFunction))) {
+      return false;
+    }
+
+    DataType dataType = cProfile.getCsType().getDType();
+    if (DataType.MAP.equals(dataType) || DataType.ARRAY.equals(dataType)) {
+      return false;
+    }
+
+    if (GroupFunction.COUNT.equals(groupFunction)) {
+      return true;
+    }
+
+    CType cType = cProfile.getCsType().getCType();
+    return cType == CType.INT || cType == CType.LONG || cType == CType.FLOAT || cType == CType.DOUBLE;
+  }
+
+  private void addPercentileTab(JTabbedPane tabs, long begin, long end,
+                                Map<CProfile, LinkedHashSet<String>> actualTopMapSelected) {
+    if (!isPercentileTabSupported()) {
       return;
     }
 
-    boolean isInsightTab = TAB_TITLE_INSIGHT.equals(sourceTabbedPane.getTitleAt(selectedIndex))
-        && sourceTabbedPane.getComponentAt(selectedIndex) == insightPlaceholder;
+    JPanel placeholder = new JPanel(new BorderLayout());
+    tabs.addTab(TAB_TITLE_PERCENTILE, placeholder);
 
-    if (isInsightTab) {
-      initializeInsightTab(sourceTabbedPane, selectedIndex, insightPlaceholder, begin, end, actualTopMapSelected);
-    }
-  }
-
-  private void initializeInsightTab(JTabbedPane sourceTabbedPane, int selectedIndex, JPanel insightPlaceholder,
-                                    long begin, long end, Map<CProfile, LinkedHashSet<String>> actualTopMapSelected) {
-    log.info("Lazy initializing '{}' tab content.", TAB_TITLE_INSIGHT);
-
-    insightPlaceholder.add(ProgressBarHelper.createProgressBar("Initializing..."), BorderLayout.CENTER);
-    insightPlaceholder.revalidate();
-    insightPlaceholder.repaint();
-
-    scheduledExecutorService.submit(() -> {
-      try {
-        ChartInfo chartInfoCopy = createCustomRangeChartInfo(begin, end);
-        ChartConfig config = buildChartConfig(chartInfoCopy);
-
-        SCP chart = new HistorySCP(dStore, config, chartKey.getProfileTaskQueryKey(), actualTopMapSelected, true);
-        chart.loadSeriesColor(metric, seriesColorMap);
-        chart.initialize();
-
-        InsightPanel insightPanel = new InsightPanel(chart);
-
-        SwingUtilities.invokeLater(() -> sourceTabbedPane.setComponentAt(selectedIndex, insightPanel));
-
-      } catch (Exception ex) {
-        log.catching(ex);
-        SwingUtilities.invokeLater(() -> {
-          JPanel errorPanel = new JPanel(new BorderLayout());
-          errorPanel.add(new JLabel("Error loading insights: " + ex.getMessage()), BorderLayout.CENTER);
-          sourceTabbedPane.setComponentAt(selectedIndex, errorPanel);
-        });
+    AtomicBoolean started = new AtomicBoolean(false);
+    tabs.addChangeListener(e -> {
+      JTabbedPane source = (JTabbedPane) e.getSource();
+      int index = source.indexOfComponent(placeholder);
+      if (index < 0 || source.getSelectedIndex() != index) {
+        return;
       }
+      if (!started.compareAndSet(false, true)) {
+        return;
+      }
+
+      Consumer<String> pin = classPinListener != null ? classPinListener : className -> {
+      };
+      source.setComponentAt(index, new PercentileTabPanel(
+          dStore, queryInfo.getName(), metric, begin, end, actualTopMapSelected, pin));
     });
   }
 

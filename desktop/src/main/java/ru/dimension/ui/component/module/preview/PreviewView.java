@@ -47,6 +47,7 @@ import ru.dimension.ui.component.panel.ConfigShowHidePanel;
 import ru.dimension.ui.component.panel.LegendPanel;
 import ru.dimension.ui.component.panel.range.HistoryRangePanel;
 import ru.dimension.ui.component.panel.range.RealTimeRangePanel;
+import ru.dimension.ui.helper.ChartCardRevealHelper;
 import ru.dimension.ui.helper.GUIHelper;
 import ru.dimension.ui.helper.PGHelper;
 import ru.dimension.ui.helper.SwingTaskRunner;
@@ -67,6 +68,8 @@ public class PreviewView extends JPanel {
   private JTextField columnSearch;
   private JCheckBox pickAllCheckbox;
   private TableRowSorter<?> columnSorter;
+
+  private volatile boolean pickAllInProgress = false;
   private int nameColumnIndex = -1;
   private int pickColumnIndex = -1;
 
@@ -231,6 +234,7 @@ public class PreviewView extends JPanel {
     }
 
     setPickAllUIEnabled(false);
+    pickAllInProgress = true;
 
     pickAllExecutor.submit(() -> {
       try {
@@ -253,7 +257,10 @@ public class PreviewView extends JPanel {
                                        )
         );
       } finally {
-        SwingUtilities.invokeLater(() -> setPickAllUIEnabled(true));
+        SwingUtilities.invokeLater(() -> {
+          pickAllInProgress = false;
+          setPickAllUIEnabled(true);
+        });
       }
     });
   }
@@ -356,6 +363,10 @@ public class PreviewView extends JPanel {
 
   public void removeChartCard(IPreviewChart taskPane) {
     removeTaskPane(taskPane);
+  }
+
+  public void revealChartCard(IPreviewChart taskPane) {
+    ChartCardRevealHelper.revealCentered(taskPane.asTaskPane(), cardScrollPane.getViewport());
   }
 
   public void updateColumnTables(TableInfo tableInfo) {

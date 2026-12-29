@@ -16,14 +16,12 @@ import ru.dimension.ui.component.broker.Destination;
 import ru.dimension.ui.component.broker.Message;
 import ru.dimension.ui.component.broker.MessageBroker;
 import ru.dimension.ui.component.panel.function.NormFunctionPanel;
-import ru.dimension.ui.component.panel.function.PercentileFunctionPanel;
 import ru.dimension.ui.component.panel.function.TimeRangeFunctionPanel;
 import ru.dimension.ui.component.panel.popup.base.ConfigPopupPanel;
 import ru.dimension.ui.helper.PGHelper;
 import ru.dimension.ui.laf.LaF;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.function.GroupFunction;
-import ru.dimension.ui.model.function.PercentileFunction;
 
 @Data
 public class FunctionPanel extends JPanel {
@@ -63,21 +61,6 @@ public class FunctionPanel extends JPanel {
   }
 
   public FunctionPanel(JLabel label,
-                       TimeRangeFunctionPanel timeRangeFunctionPanel,
-                       NormFunctionPanel normFunctionPanel,
-                       PercentileFunctionPanel percentileFunctionPanel) {
-    this(label);
-    this.previewPanel = new FunctionPreviewPanel();
-    bindTimeRangePreview(timeRangeFunctionPanel);
-    bindNormPreview(normFunctionPanel);
-    bindPercentilePreview(percentileFunctionPanel);
-    this.configPopupPanel.updateContent(
-        () -> createPopupContent(timeRangeFunctionPanel,
-                                 normFunctionPanel,
-                                 percentileFunctionPanel));
-  }
-
-  public FunctionPanel(JLabel label,
                        MessageBroker.Component component,
                        ProfileTaskQueryKey key,
                        CProfile cProfile,
@@ -92,27 +75,6 @@ public class FunctionPanel extends JPanel {
     bindNormPreview(normFunctionPanel);
     this.configPopupPanel.updateContent(
         () -> createPopupContent(timeRangeFunctionPanel, normFunctionPanel));
-  }
-
-  public FunctionPanel(JLabel label,
-                       MessageBroker.Component component,
-                       ProfileTaskQueryKey key,
-                       CProfile cProfile,
-                       TimeRangeFunctionPanel timeRangeFunctionPanel,
-                       NormFunctionPanel normFunctionPanel,
-                       PercentileFunctionPanel percentileFunctionPanel) {
-    this(label);
-    this.component = component;
-    this.key = key;
-    this.cProfile = cProfile;
-    this.previewPanel = new FunctionPreviewPanel();
-    bindTimeRangePreview(timeRangeFunctionPanel);
-    bindNormPreview(normFunctionPanel);
-    bindPercentilePreview(percentileFunctionPanel);
-    this.configPopupPanel.updateContent(
-        () -> createPopupContent(timeRangeFunctionPanel,
-                                 normFunctionPanel,
-                                 percentileFunctionPanel));
   }
 
   public FunctionPanel(JLabel label) {
@@ -184,18 +146,6 @@ public class FunctionPanel extends JPanel {
     });
   }
 
-  private void bindPercentilePreview(PercentileFunctionPanel panel) {
-    panel.setHoverAction((function, text) -> {
-      if (previewPanel == null) return;
-      if (function == null) {
-        previewPanel.clearPreview();
-      } else {
-        previewPanel.setToolTipText(text);
-        previewPanel.showPercentilePreview(panel.getSelectedFunction(), function);
-      }
-    });
-  }
-
   private JPanel createPopupContent() {
     JPanel panel = new JPanel();
     panel.add(new JLabel("Module is under development"));
@@ -238,40 +188,6 @@ public class FunctionPanel extends JPanel {
         .cellXRemainder(new JXTitledSeparator("")).fillX();
     gbl.row()
         .cellX(normFunctionPanel, 2).fillX(2)
-        .cellX(new JLabel(), 10).fillX(10);
-
-    gbl.done();
-    return panel;
-  }
-
-  private JPanel createPopupContent(TimeRangeFunctionPanel timeRangeFunctionPanel,
-                                    NormFunctionPanel normFunctionPanel,
-                                    PercentileFunctionPanel percentileFunctionPanel) {
-    JPanel panel = new JPanel();
-    LaF.setBackgroundConfigPanel(CHART_PANEL, panel);
-    PainlessGridBag gbl = new PainlessGridBag(panel, PGHelper.getPGConfig(5), false);
-
-    gbl.row().cellXRemainder(previewPanel).fillX();
-
-    gbl.row()
-        .cellX(new JXTitledSeparator("Time range"), 2).fillX(2)
-        .cellXRemainder(new JXTitledSeparator("")).fillX();
-    gbl.row()
-        .cellX(timeRangeFunctionPanel, 2).fillX(2)
-        .cellX(new JLabel(), 10).fillX(10);
-
-    gbl.row()
-        .cellX(new JXTitledSeparator("Normalization"), 2).fillX(2)
-        .cellXRemainder(new JXTitledSeparator("")).fillX();
-    gbl.row()
-        .cellX(normFunctionPanel, 2).fillX(2)
-        .cellX(new JLabel(), 10).fillX(10);
-
-    gbl.row()
-        .cellX(new JXTitledSeparator("Percentile"), 2).fillX(2)
-        .cellXRemainder(new JXTitledSeparator("")).fillX();
-    gbl.row()
-        .cellX(percentileFunctionPanel, 2).fillX(2)
         .cellX(new JLabel(), 10).fillX(10);
 
     gbl.done();

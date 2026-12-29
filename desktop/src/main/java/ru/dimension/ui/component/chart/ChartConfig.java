@@ -30,4 +30,6 @@ public class ChartConfig {
   private int maxPointsPerGraph = 300;
 
   private boolean selectionWheelEnabled = true;
+
+  private boolean selectionEnabled = true;
 }

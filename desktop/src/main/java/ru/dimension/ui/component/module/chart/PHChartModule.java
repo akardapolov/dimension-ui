@@ -94,6 +94,11 @@ public class PHChartModule extends JXTaskPane implements IHistoryPreviewChart {
     presenter.handleChartConfigState(chartConfigState);
   }
 
+  public void refreshAxisSettings() {
+    presenter.refreshAxisSettings();
+    view.applyHeightSettings();
+  }
+
   @Override
   public JXTaskPane asTaskPane() {
     return this;

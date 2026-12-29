@@ -66,38 +66,36 @@ public class XYDatasetSelectionExtension extends
     /** private ref to the stored dataset to avoid casting same as ({@link AbstractDatasetSelectionExtension#dataset})*/
     private XYDataset dataset;
     
-    /** 
-     * Storage for the selection attributes of the data items (one list for 
-     * each series). 
+    /**
+     * Storage for the selection attributes of the data items (one list for
+     * each series).
      */
-    private ArrayList<Boolean>[] selectionData;
-    
+    private volatile ArrayList<Boolean>[] selectionData;
+
     /**
      * Creates a separate selection extension for the specified dataset.
-     * 
+     *
      * @param dataset  the underlying dataset (<code>null</code> not permitted).
      */
-    @SuppressWarnings("unchecked") //can't instantiate selection data with 
+    @SuppressWarnings("unchecked") //can't instantiate selection data with
             //correct type (array limits)
     public XYDatasetSelectionExtension(XYDataset dataset) {
         super(dataset);
         this.dataset = dataset;
-        //this.selectionData = new ArrayList[dataset.getSeriesCount()];
-        this.selectionData = new ArrayList[50];
         initSelection();
     }
 
     /**
-     * Creates a separate selection extension for the specified dataset. And 
-     * adds an initial selection change listener, e.g. a plot that should be 
+     * Creates a separate selection extension for the specified dataset. And
+     * adds an initial selection change listener, e.g. a plot that should be
      * redrawn on selection changes.
-     * 
+     *
      * @param dataset
      * @param initialListener
      */
     public XYDatasetSelectionExtension(XYDataset dataset,
             SelectionChangeListener<XYCursor> initialListener) {
-        super(dataset);
+        this(dataset);
         addChangeListener(initialListener);
     }
     
@@ -115,15 +113,39 @@ public class XYDatasetSelectionExtension extends
      * {@link DatasetSelectionExtension#isSelected(DatasetCursor)}
      */
     public boolean isSelected(XYCursor cursor) {
-        return (selectionData[cursor.series].get(cursor.item));
+        ArrayList<Boolean>[] data = selectionData;
+        if (data == null || cursor.series < 0 || cursor.series >= data.length) {
+            return false;
+        }
+        ArrayList<Boolean> seriesData = data[cursor.series];
+        if (seriesData == null || cursor.item < 0 || cursor.item >= seriesData.size()) {
+            return false;
+        }
+        return seriesData.get(cursor.item);
     }
 
     /**
      * {@link DatasetSelectionExtension#setSelected(DatasetCursor, boolean)}
      */
     public void setSelected(XYCursor cursor, boolean selected) {
-        selectionData[cursor.series].set(cursor.item, 
-                Boolean.valueOf(selected));
+        ArrayList<Boolean>[] data = selectionData;
+        if (data == null || cursor.series < 0 || cursor.series >= data.length) {
+            return;
+        }
+        ArrayList<Boolean> seriesData = data[cursor.series];
+        if (seriesData == null) {
+            seriesData = new ArrayList<>(dataset.getItemCount(cursor.series));
+            for (int j = 0; j < dataset.getItemCount(cursor.series); j++) {
+                seriesData.add(Boolean.FALSE);
+            }
+            data[cursor.series] = seriesData;
+        }
+        if (cursor.item >= seriesData.size()) {
+            while (seriesData.size() <= cursor.item) {
+                seriesData.add(Boolean.FALSE);
+            }
+        }
+        seriesData.set(cursor.item, Boolean.valueOf(selected));
         notifyIfRequired();
     }
 
@@ -137,13 +159,19 @@ public class XYDatasetSelectionExtension extends
     /**
      * inits the selection attribute storage and sets all data items to unselected
      */
+    @SuppressWarnings("unchecked")
     private void initSelection() {
-        for (int i = 0; i < dataset.getSeriesCount(); i++) {
-            selectionData[i] = new ArrayList<Boolean>(dataset.getItemCount(i));
-            for (int j = 0; j < dataset.getItemCount(i); j++) {
-                selectionData[i].add(Boolean.FALSE);
+        int seriesCount = dataset.getSeriesCount();
+        ArrayList<Boolean>[] newData = new ArrayList[seriesCount];
+        for (int i = 0; i < seriesCount; i++) {
+            int itemCount = dataset.getItemCount(i);
+            ArrayList<Boolean> list = new ArrayList<>(itemCount);
+            for (int j = 0; j < itemCount; j++) {
+                list.add(Boolean.FALSE);
             }
+            newData[i] = list;
         }
+        this.selectionData = newData;
         notifyIfRequired();
     }
 

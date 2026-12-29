@@ -63,7 +63,7 @@ public class SumHandler extends FunctionHandler {
       CompositeFilter compositeFilter = FilterHelper.toCompositeFilter(topMapSelected);
 
       List<StackedColumn> stackedColumns =
-          getStackedWithPercentile(GroupFunction.SUM, compositeFilter, begin, end);
+          loadStacked(GroupFunction.SUM, compositeFilter, begin, end);
 
       double y = getY(GroupFunction.SUM, stackedColumns);
       long x = stackedColumns.isEmpty() ? begin : stackedColumns.getLast().getTail();
@@ -71,7 +71,8 @@ public class SumHandler extends FunctionHandler {
       stackedChart.addSeriesValue(x, y / yK, metric.getYAxis().getColName());
 
     } catch (Exception e) {
-      log.info(e);
+      log.error("Failed to load SUM data for column '{}' in range [{}, {}]: {}",
+                metric.getYAxis().getColName(), begin, end, e.toString(), e);
     }
   }
 
@@ -83,6 +84,6 @@ public class SumHandler extends FunctionHandler {
         ? FilterHelper.toCompositeFilter(topMapSelected)
         : null;
 
-    return getStackedWithPercentile(GroupFunction.SUM, compositeFilter, begin, end);
+    return loadStacked(GroupFunction.SUM, compositeFilter, begin, end);
   }
 }

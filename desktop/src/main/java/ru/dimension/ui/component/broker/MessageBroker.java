@@ -10,7 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class MessageBroker {
   public enum Component { CONFIGURATION, WORKSPACE, PREVIEW, DASHBOARD, PLAYGROUND, DESIGN, ADHOC}
   public enum Module { MANAGE, MODEL, CONFIG, CHARTS, CHART, NONE}
-  public enum Panel { REALTIME, HISTORY, INSIGHT, NONE}
+  public enum Panel { REALTIME, HISTORY, NONE}
   public enum Block { CONFIG, CHART, DETAIL, NONE}
 
   public enum Action {

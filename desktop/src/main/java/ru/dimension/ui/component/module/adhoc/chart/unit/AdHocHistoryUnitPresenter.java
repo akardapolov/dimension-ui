@@ -41,7 +41,6 @@ import ru.dimension.ui.model.config.Metric;
 import ru.dimension.ui.model.config.UISettings;
 import ru.dimension.ui.model.function.GroupFunction;
 import ru.dimension.ui.model.function.NormFunction;
-import ru.dimension.ui.model.function.PercentileFunction;
 import ru.dimension.ui.model.function.TimeRangeFunction;
 import ru.dimension.ui.model.info.gui.ChartInfo;
 import ru.dimension.ui.model.view.RangeHistory;
@@ -116,8 +115,6 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
     view.getHistoryTimeRangeFunctionPanel().setRunAction(this::handleTimeRangeFunctionChange);
     view.getHistoryRangePanel().setRunAction(this::handleHistoryRangeChange);
     view.getHistoryNormFunctionPanel().setRunAction(this::handleNormFunctionChange);
-    view.getHistoryPercentileFunctionPanel()
-        .setRunAction(this::handlePercentileFunctionChange);
     view.getHistoryLegendPanel().setStateChangeConsumer(show -> handleLegendChangeAll(ChartLegendState.SHOW.equals(show)));
     view.getHistoryRangePanel().getButtonApplyRange().addActionListener(e -> applyCustomRange());
   }
@@ -175,14 +172,6 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
       metric.setNormFunction(normFunction);
     }
     view.getHistoryNormFunctionPanel().setSelected(metric.getNormFunction());
-
-    PercentileFunction percentileFunction =
-        adHocStateManager.getPercentileFunction(adHocKey);
-    if (percentileFunction != null) {
-      metric.setPercentileFunction(percentileFunction);
-    }
-    view.getHistoryPercentileFunctionPanel()
-        .setSelected(metric.getPercentileFunction());
   }
 
   private void updateChartInternal(Map<String, Color> seriesColorMap, Map<CProfile, LinkedHashSet<String>> topMapSelected) {
@@ -194,6 +183,10 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
         executor,
         () -> {
           clearChartAndDetailPanels();
+          if (chart != null) {
+            chart.dispose();
+            chart = null;
+          }
 
           chart = createChartInstance(topMapSelected);
 
@@ -290,12 +283,6 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
       metricCopy.setNormFunction(normFunction);
     }
 
-    PercentileFunction percentileFunction =
-        adHocStateManager.getPercentileFunction(key);
-    if (percentileFunction != null) {
-      metricCopy.setPercentileFunction(percentileFunction);
-    }
-
     RangeHistory rangeHistory = adHocStateManager.getHistoryRange(key, globalKey);
     chartInfoCopy.setRangeHistory(Objects.requireNonNullElse(rangeHistory, RangeHistory.DAY));
 
@@ -375,13 +362,6 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
     updateChart();
   }
 
-  private void handlePercentileFunctionChange(String action,
-                                              PercentileFunction function) {
-    adHocStateManager.putPercentileFunction(model.getAdHocKey(), function);
-    metric.setPercentileFunction(function);
-    updateChart();
-  }
-
   private void applyCustomRange() {
     HistoryRangePanel rangePanel = view.getHistoryRangePanel();
     rangePanel.getButtonGroup().clearSelection();
@@ -415,6 +395,7 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
         chart.getjFreeChart().getLegend().setVisible(visibility);
       }
       chart.setLegendTitleVisible(visibility);
+      chart.setSeriesTableLegendVisible(visibility);
 
       chart.clearSelectionRegion();
 

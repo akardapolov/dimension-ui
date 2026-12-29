@@ -5,7 +5,6 @@ import java.lang.management.ClassLoadingMXBean;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.MemoryUsage;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,25 +14,16 @@ import javax.management.ObjectName;
 import javax.management.remote.JMXConnector;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.db.core.DStore;
+import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.ui.collector.JmxLoader;
+import ru.dimension.ui.collector.collect.utils.CommonUtil;
+import ru.dimension.ui.collector.collect.utils.RowUtil;
 import ru.dimension.ui.collector.collect.common.JmxProtocol;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.info.ConnectionInfo;
 import ru.dimension.ui.model.info.TableInfo;
 import ru.dimension.ui.security.EncryptDecrypt;
 import ru.dimension.ui.state.SqlQueryState;
-
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_GC_COUNT;
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_GC_TIME;
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_HEAP_COMMITTED;
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_HEAP_MAX;
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_HEAP_USED;
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_LOADED_CLASS_COUNT;
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_NON_HEAP_COMMITTED;
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_NON_HEAP_USED;
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_TIMESTAMP;
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_TOTAL_LOADED_CLASS_COUNT;
-import static ru.dimension.ui.collector.JmxLoader.COLUMN_UNLOADED_CLASS_COUNT;
 
 @Log4j2
 public class JmxCollect extends AbstractCollect implements JmxLoader {
@@ -47,6 +37,7 @@ public class JmxCollect extends AbstractCollect implements JmxLoader {
 
   private volatile JMXConnector connector;
   private volatile boolean closed;
+  private int consecutiveErrors = 0;
 
   public JmxCollect(ProfileTaskQueryKey profileTaskQueryKey,
                     ConnectionInfo connectionInfo,
@@ -68,11 +59,18 @@ public class JmxCollect extends AbstractCollect implements JmxLoader {
 
     try {
       dStore.putDataDirect(tableInfo.getTableName(), collectValues(startTime));
-    } catch (Exception e) {
-      log.catching(e);
-      resetConnection();
-    } finally {
+      consecutiveErrors = 0;
+      markCollectSuccess();
       sqlQueryState.setLastTimestamp(profileTaskQueryKey, startTime);
+    } catch (Exception e) {
+      markCollectFailure("JMX collect failed: " + CommonUtil.getMessageFromThrowable(e));
+      if (consecutiveErrors == 0) {
+        log.error("JMX collect failed for {}", tableInfo.getTableName(), e);
+      } else if (consecutiveErrors == 10) {
+        log.warn("JMX collect failed for {} (10 consecutive failures, suppressing stacktrace)", tableInfo.getTableName());
+      }
+      consecutiveErrors++;
+      resetConnection();
     }
   }
 
@@ -81,6 +79,7 @@ public class JmxCollect extends AbstractCollect implements JmxLoader {
     return CollectorConstants.PROTOCOL_JMX;
   }
 
+  @Override
   public void close() {
     closed = true;
     resetConnection();
@@ -90,8 +89,8 @@ public class JmxCollect extends AbstractCollect implements JmxLoader {
       throws Exception {
     MBeanServerConnection server = getMBeanServerConnection();
 
-    Map<String, Long> values = new LinkedHashMap<>();
-    values.put(COLUMN_TIMESTAMP, startTime);
+    Map<String, Object> values = new LinkedHashMap<>();
+    values.put(getTimestampColumn(tableInfo), startTime);
 
     MemoryMXBean memoryMXBean = JMX.newMXBeanProxy(server,
                                                    new ObjectName("java.lang:type=Memory"),
@@ -126,18 +125,15 @@ public class JmxCollect extends AbstractCollect implements JmxLoader {
     values.put(COLUMN_GC_COUNT, gcCount);
     values.put(COLUMN_GC_TIME, gcTime);
 
-    List<List<Object>> data = new ArrayList<>(JMX_COLUMNS.size());
-    for (String column : JMX_COLUMNS) {
-      data.add(addValue(values.get(column)));
-    }
-
-    return data;
+    return RowUtil.toRow(values, tableInfo.getCProfiles());
   }
 
-  private void collectHistogram() {
-    // TODO: implement live object histogram by class (jmap -histo style) via jcmd GC.class_histogram
-    //  or JFR streaming (jdk.ObjectAllocationSample/jdk.ObjectCount); poll every 10-20 seconds,
-    //  keep it off the 1-second JMX cadence because a histogram forces heavy work on the target JVM
+  private String getTimestampColumn(TableInfo tableInfo) {
+    return tableInfo.getCProfiles().stream()
+        .filter(cProfile -> cProfile.getCsType().isTimeStamp())
+        .map(CProfile::getColName)
+        .findFirst()
+        .orElse(COLUMN_TIMESTAMP);
   }
 
   private MBeanServerConnection getMBeanServerConnection()
@@ -148,14 +144,25 @@ public class JmxCollect extends AbstractCollect implements JmxLoader {
 
     JMXConnector current = connector;
     if (current == null) {
+      JMXConnector newConnector = connect(jmxProtocol);
       synchronized (this) {
-        current = connector;
-        if (current == null) {
-          if (closed) {
-            throw new IllegalStateException("JMX collector is stopped for: " + tableInfo.getTableName());
+        if (closed) {
+          try {
+            newConnector.close();
+          } catch (Exception ignored) {
           }
-          current = connect(jmxProtocol);
-          connector = current;
+          throw new IllegalStateException("JMX collector is stopped for: " + tableInfo.getTableName());
+        }
+        JMXConnector existing = connector;
+        if (existing != null) {
+          try {
+            newConnector.close();
+          } catch (Exception ignored) {
+          }
+          current = existing;
+        } else {
+          connector = newConnector;
+          current = newConnector;
         }
       }
     }
@@ -176,11 +183,5 @@ public class JmxCollect extends AbstractCollect implements JmxLoader {
       } catch (Exception ignored) {
       }
     }
-  }
-
-  private ArrayList<Object> addValue(Object value) {
-    ArrayList<Object> list = new ArrayList<>(1);
-    list.add(value);
-    return list;
   }
 }

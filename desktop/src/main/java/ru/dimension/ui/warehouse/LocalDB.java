@@ -24,6 +24,7 @@ import ru.dimension.db.model.filter.CompositeFilter;
 import ru.dimension.db.model.output.BlockKeyTail;
 import ru.dimension.db.model.output.GanttColumnCount;
 import ru.dimension.db.model.output.GanttColumnSum;
+import ru.dimension.db.model.output.NumericBucketStat;
 import ru.dimension.db.model.output.StackedColumn;
 import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.db.model.profile.SProfile;
@@ -154,6 +155,19 @@ public class LocalDB implements DStore {
                                         long begin,
                                         long end) throws SqlColMetadataException, BeginEndWrongOrderException {
     return DStore.getStacked(tableName, cProfile, groupFunction, percentileFunction, granularityFunction, compositeFilter, begin, end);
+  }
+
+  @Override
+  public List<NumericBucketStat> getNumericBucketStats(String tableName,
+                                                       CProfile cProfile,
+                                                       CompositeFilter compositeFilter,
+                                                       long begin,
+                                                       long end,
+                                                       long bucketMs,
+                                                       double[] percentiles)
+      throws SqlColMetadataException, BeginEndWrongOrderException {
+    return DStore.getNumericBucketStats(tableName, cProfile, compositeFilter,
+                                        begin, end, bucketMs, percentiles);
   }
 
   @Override

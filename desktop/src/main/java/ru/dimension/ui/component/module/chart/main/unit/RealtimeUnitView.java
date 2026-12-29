@@ -10,6 +10,7 @@ import lombok.extern.log4j.Log4j2;
 import ru.dimension.ui.component.block.RealTimeConfigBlock;
 import ru.dimension.ui.component.broker.MessageBroker;
 import ru.dimension.ui.component.module.base.BaseUnitView;
+import ru.dimension.ui.component.panel.CollectStatusPanel;
 import ru.dimension.ui.component.panel.FunctionPanel;
 import ru.dimension.ui.component.panel.LegendPanel;
 import ru.dimension.ui.component.panel.popup.action.ActionPanel;
@@ -20,7 +21,6 @@ import ru.dimension.ui.component.panel.range.RealTimeRangePanel;
 public class RealtimeUnitView extends BaseUnitView {
 
   private int configDividerLocation = 32;
-  private int chartDividerLocation = 250;
 
   private final MessageBroker.Component component;
 
@@ -36,6 +36,9 @@ public class RealtimeUnitView extends BaseUnitView {
   private final ActionPanel realTimeActionPanel;
 
   @Getter
+  private final CollectStatusPanel realTimeCollectStatusPanel;
+
+  @Getter
   private final RealTimeConfigBlock realTimeConfigBlock;
 
   public RealtimeUnitView(MessageBroker.Component component) {
@@ -47,18 +50,19 @@ public class RealtimeUnitView extends BaseUnitView {
     this.realTimeLegendPanel = new LegendPanel(getBoldLabel("Legend: "));
     this.realTimeFilterPanel = new FilterPanel(component);
     this.realTimeActionPanel = new ActionPanel(component);
+    this.realTimeCollectStatusPanel = new CollectStatusPanel();
 
     this.realTimeConfigBlock = new RealTimeConfigBlock(realTimeFunctionPanel,
                                                        realTimeRangePanel,
                                                        realTimeLegendPanel,
                                                        realTimeFilterPanel,
-                                                       realTimeActionPanel);
+                                                       realTimeActionPanel,
+                                                       realTimeCollectStatusPanel);
 
     getConfigPanel().setLayout(new BorderLayout());
     getConfigPanel().add(realTimeConfigBlock, BorderLayout.CENTER);
 
     getConfigChartSplitPane().setDividerLocation(configDividerLocation);
-    getChartDetailSplitPane().setDividerLocation(chartDividerLocation);
   }
 
   private JLabel getBoldLabel(String text) {

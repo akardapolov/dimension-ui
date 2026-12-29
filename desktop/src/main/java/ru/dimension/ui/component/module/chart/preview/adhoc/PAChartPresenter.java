@@ -94,6 +94,7 @@ public class PAChartPresenter extends BaseUnitPresenter<PHChartView> implements 
         executor,
         () -> {
           clearChartPanel();
+          disposeChart();
 
           chart = createChartInstance(topMapSelected);
 
@@ -192,7 +193,16 @@ public class PAChartPresenter extends BaseUnitPresenter<PHChartView> implements 
     ProfileTaskQueryKey key = model.getKey();
     DStore dStore = model.getDStore();
 
-    return new HistoryAdHocSCP(dStore, config, key, topMapSelected);
+    return bindSelectionHint(new HistoryAdHocSCP(dStore, config, key, topMapSelected));
+  }
+
+  private SCP bindSelectionHint(SCP chartInstance) {
+    chartInstance.setOnSelectionAttempt(this::handleSelectionAttempt);
+    return chartInstance;
+  }
+
+  private void handleSelectionAttempt() {
+    javax.swing.SwingUtilities.invokeLater(() -> view.highlightDetailsButton());
   }
 
   private ChartConfig buildChartConfig() {
@@ -242,6 +252,7 @@ public class PAChartPresenter extends BaseUnitPresenter<PHChartView> implements 
     config.setChartInfo(chartInfoCopy);
     config.setQueryInfo(model.getQueryInfo());
     config.setSelectionWheelEnabled(false);
+    config.setSelectionEnabled(false);
 
     return config;
   }

@@ -256,6 +256,8 @@ public class AdHocChartsPresenter implements MessageAction {
 
           ChartCardState chartCardState = adHocStateManager.getChartCardStateAll(globalKey);
           taskPane.setCollapsed(ChartCardState.EXPAND_ALL.equals(chartCardState));
+
+          view.revealChartCard(adHocTabKey, taskPane);
         }
     );
   }

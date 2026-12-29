@@ -1,11 +1,10 @@
 package ru.dimension.ui.component.chart.function;
 
-import java.util.IntSummaryStatistics;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.log4j.Log4j2;
@@ -25,7 +24,6 @@ import ru.dimension.ui.model.info.QueryInfo;
 @Log4j2
 public class CountHandler extends FunctionHandler {
 
-  private Metric metric;
   private Map<CProfile, LinkedHashSet<String>> topMapSelected;
 
   public CountHandler(ProfileTaskQueryKey profileTaskQueryKey,
@@ -33,14 +31,12 @@ public class CountHandler extends FunctionHandler {
                       QueryInfo queryInfo,
                       DStore dStore) {
     super(profileTaskQueryKey, metric, queryInfo, dStore);
-    this.metric = metric;
   }
 
   @Override
   public void fillSeriesData(long begin, long end, Set<String> series) {
     try {
-      List<StackedColumn> sColumnList = handleFunctionComplex(begin, end);
-      fillSeries(sColumnList, series);
+      fillSeries(handleFunctionComplex(begin, end), series);
     } catch (SqlColMetadataException | BeginEndWrongOrderException e) {
       log.error(e);
       throw new RuntimeException(e);
@@ -61,65 +57,13 @@ public class CountHandler extends FunctionHandler {
                              Set<String> series,
                              StackedChart stackedChart) {
     try {
-      List<StackedColumn> sColumnList = handleFunctionComplex(begin, end);
-
+      List<StackedColumn> columns = handleFunctionComplex(begin, end);
       long x = isClientRealTime
-          ? (sColumnList.isEmpty() ? finalX : sColumnList.getFirst().getKey())
+          ? (columns.isEmpty() ? finalX : columns.getFirst().getKey())
           : finalX;
 
-      fillSeries(sColumnList, series);
-
-      boolean hasPercentile = sColumnList.stream()
-          .anyMatch(c -> c.getKeyPercentile() != null
-              && !c.getKeyPercentile().isEmpty());
-
-      if (hasPercentile) {
-        Map<String, Double> percentileData = sColumnList.stream()
-            .map(StackedColumn::getKeyPercentile)
-            .filter(Objects::nonNull)
-            .flatMap(m -> m.entrySet().stream())
-            .collect(Collectors.toMap(
-                Map.Entry::getKey,
-                Map.Entry::getValue,
-                Double::sum));
-
-        series.forEach(seriesName -> {
-          stackedChart.loadSeriesColorInternal(
-              profileTaskQueryKey.getColorProfileName(), seriesName);
-          double y = percentileData.getOrDefault(seriesName, 0.0) / yK;
-          try {
-            stackedChart.addSeriesValue(x, y, seriesName);
-          } catch (Exception ex) {
-            log.info(ex);
-          }
-        });
-
-      } else {
-        Map<String, IntSummaryStatistics> batchData = sColumnList.stream()
-            .map(StackedColumn::getKeyCount)
-            .flatMap(sc -> sc.entrySet().stream())
-            .collect(Collectors.groupingBy(
-                entry -> Objects.requireNonNullElse(entry.getKey(), ""),
-                Collectors.summarizingInt(Map.Entry::getValue)));
-
-        series.forEach(seriesName -> {
-          Optional<IntSummaryStatistics> batch =
-              Optional.ofNullable(batchData.get(seriesName));
-          stackedChart.loadSeriesColorInternal(
-              profileTaskQueryKey.getColorProfileName(), seriesName);
-          try {
-            double y = batch.isPresent()
-                ? (sColumnList.isEmpty()
-                    ? 0D
-                    : (double) batch.get().getSum() / yK)
-                : 0D;
-            stackedChart.addSeriesValue(x, y, seriesName);
-          } catch (Exception ex) {
-            log.info(ex);
-          }
-        });
-      }
-
+      fillSeries(columns, series);
+      addCountValues(columns, series, x, yK, stackedChart);
     } catch (SqlColMetadataException | BeginEndWrongOrderException e) {
       throw new RuntimeException(e);
     }
@@ -133,63 +77,9 @@ public class CountHandler extends FunctionHandler {
                              Map<CProfile, LinkedHashSet<String>> topMapSelected,
                              StackedChart stackedChart) {
     try {
-      CompositeFilter compositeFilter = FilterHelper.toCompositeFilter(topMapSelected);
-
-      List<StackedColumn> sColumnList =
-          getStackedWithPercentile(GroupFunction.COUNT, compositeFilter, begin, end);
-
-      boolean hasPercentile = sColumnList.stream()
-          .anyMatch(c -> c.getKeyPercentile() != null
-              && !c.getKeyPercentile().isEmpty());
-
-      if (hasPercentile) {
-        Map<String, Double> percentileData = sColumnList.stream()
-            .map(StackedColumn::getKeyPercentile)
-            .filter(Objects::nonNull)
-            .flatMap(m -> m.entrySet().stream())
-            .collect(Collectors.toMap(
-                Map.Entry::getKey,
-                Map.Entry::getValue,
-                Double::sum));
-
-        series.forEach(seriesName -> {
-          stackedChart.loadSeriesColorInternal(
-              profileTaskQueryKey.getColorProfileName(), seriesName);
-          try {
-            stackedChart.addSeriesValue(begin,
-                                        percentileData.getOrDefault(seriesName, 0.0) / yK,
-                                        seriesName);
-          } catch (Exception ex) {
-            log.info(ex);
-          }
-        });
-
-      } else {
-        Map<String, IntSummaryStatistics> batchData = sColumnList.stream()
-            .map(StackedColumn::getKeyCount)
-            .flatMap(sc -> sc.entrySet().stream())
-            .collect(Collectors.groupingBy(
-                entry -> Objects.requireNonNullElse(entry.getKey(), ""),
-                Collectors.summarizingInt(Map.Entry::getValue)));
-
-        series.forEach(seriesName -> {
-          Optional<IntSummaryStatistics> batch =
-              Optional.ofNullable(batchData.get(seriesName));
-          stackedChart.loadSeriesColorInternal(
-              profileTaskQueryKey.getColorProfileName(), seriesName);
-          try {
-            double y = batch.isPresent()
-                ? (sColumnList.isEmpty()
-                    ? 0D
-                    : (double) batch.get().getSum() / yK)
-                : 0D;
-            stackedChart.addSeriesValue(begin, y, seriesName);
-          } catch (Exception ex) {
-            log.info(ex);
-          }
-        });
-      }
-
+      CompositeFilter filter = FilterHelper.toCompositeFilter(topMapSelected);
+      List<StackedColumn> columns = loadStacked(GroupFunction.COUNT, filter, begin, end);
+      addCountValues(columns, series, begin, yK, stackedChart);
     } catch (SqlColMetadataException | BeginEndWrongOrderException e) {
       throw new RuntimeException(e);
     }
@@ -198,11 +88,33 @@ public class CountHandler extends FunctionHandler {
   @Override
   public List<StackedColumn> handleFunctionComplex(long begin, long end)
       throws BeginEndWrongOrderException, SqlColMetadataException {
-
-    CompositeFilter compositeFilter = topMapSelected != null
+    CompositeFilter filter = topMapSelected != null
         ? FilterHelper.toCompositeFilter(topMapSelected)
         : null;
 
-    return getStackedWithPercentile(GroupFunction.COUNT, compositeFilter, begin, end);
+    return loadStacked(GroupFunction.COUNT, filter, begin, end);
+  }
+
+  private void addCountValues(List<StackedColumn> columns,
+                              Set<String> series,
+                              long x,
+                              double yK,
+                              StackedChart stackedChart) {
+    Map<String, Long> sums = columns.stream()
+        .map(StackedColumn::getKeyCount)
+        .filter(Objects::nonNull)
+        .flatMap(map -> map.entrySet().stream())
+        .collect(Collectors.groupingBy(
+            entry -> Objects.requireNonNullElse(entry.getKey(), ""),
+            Collectors.summingLong(Map.Entry::getValue)));
+
+    for (String seriesName : new ArrayList<>(series)) {
+      try {
+        stackedChart.loadSeriesColorInternal(profileTaskQueryKey.getColorProfileName(), seriesName);
+        stackedChart.addSeriesValue(x, sums.getOrDefault(seriesName, 0L) / yK, seriesName);
+      } catch (Exception ex) {
+        log.error("addCountValues failed: x={}, series={}", x, seriesName, ex);
+      }
+    }
   }
 }

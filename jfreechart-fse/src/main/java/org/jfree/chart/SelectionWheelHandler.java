@@ -135,5 +135,7 @@ public class SelectionWheelHandler implements MouseWheelListener, Serializable {
 
     chartPanel.repaint();
     chartPanel.fireReleaseMouse();
+
+    e.consume();
   }
 }

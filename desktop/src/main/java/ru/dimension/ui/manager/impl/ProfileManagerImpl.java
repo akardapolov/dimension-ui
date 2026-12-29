@@ -14,6 +14,7 @@ import lombok.extern.log4j.Log4j2;
 import ru.dimension.db.core.DStore;
 import ru.dimension.db.exception.TableNameEmptyException;
 import ru.dimension.db.model.profile.TProfile;
+import ru.dimension.db.model.profile.table.BType;
 import ru.dimension.ui.cache.AppCache;
 import ru.dimension.ui.collector.JdbcLoader;
 import ru.dimension.ui.exception.NotFoundException;
@@ -454,6 +455,10 @@ public class ProfileManagerImpl implements ProfileManager, JdbcLoader {
           tableInfo.setCProfiles(table.getCProfiles());
           tableInfo.setDimensionColumnList(table.getDimensionColumnList());
 
+          if (tableInfo.getBackendType() == null) {
+            tableInfo.setBackendType(BType.BERKLEYDB);
+          }
+
           if (tableInfo.getCProfiles() == null || tableInfo.getCProfiles().isEmpty()) {
             try {
               TProfile tProfile = dStore.getTProfile(table.getTableName());
@@ -648,7 +653,7 @@ public class ProfileManagerImpl implements ProfileManager, JdbcLoader {
 
     try (java.sql.Connection connection = connectionPoolManager.getConnection(connectionInfo)) {
       long localDateTime = System.currentTimeMillis();
-      long serverDateTime = getSysdate(queryInfo.getDbType().getQuery(), connection, log);
+      long serverDateTime = getSysdate(queryInfo.getDbType().getQuery(), connection, log, queryInfo.getServerZoneId());
 
       queryInfo.setDeltaLocalServerTime(localDateTime - serverDateTime);
 

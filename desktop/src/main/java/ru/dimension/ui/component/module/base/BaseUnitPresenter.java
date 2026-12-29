@@ -106,6 +106,7 @@ public abstract class BaseUnitPresenter<V extends UnitView> implements UnitPrese
         chart.getjFreeChart().getLegend().setVisible(visibility);
       }
       chart.setLegendTitleVisible(visibility);
+      chart.setSeriesTableLegendVisible(visibility);
 
       chart.clearSelectionRegion();
 
@@ -152,14 +153,6 @@ public abstract class BaseUnitPresenter<V extends UnitView> implements UnitPrese
                                              Map<String, Color> initialSeriesColorMap,
                                              SeriesType seriesType,
                                              Map<CProfile, LinkedHashSet<String>> topMapSelected) {
-    return buildDetail(chart, initialSeriesColorMap, seriesType, topMapSelected, false);
-  }
-
-  protected DetailDashboardPanel buildDetail(SCP chart,
-                                             Map<String, Color> initialSeriesColorMap,
-                                             SeriesType seriesType,
-                                             Map<CProfile, LinkedHashSet<String>> topMapSelected,
-                                             boolean withInsightTab) {
     Map<String, Color> seriesColorMapToUse = initialSeriesColorMap != null ?
         initialSeriesColorMap : chart.getSeriesColorMap();
 
@@ -181,8 +174,11 @@ public abstract class BaseUnitPresenter<V extends UnitView> implements UnitPrese
                                  seriesType,
                                  model.getSqlQueryState(),
                                  model.getDStore(),
-                                 topMapSelected,
-                                 withInsightTab);
+                                 topMapSelected);
+
+    if (chart != null) {
+      detailPanel.setClassPinListener(chart::pinSeriesHighlight);
+    }
 
     CustomAction customAction = new CustomAction() {
       @Override
@@ -230,6 +226,13 @@ public abstract class BaseUnitPresenter<V extends UnitView> implements UnitPrese
     return filteredMap;
   }
 
+  protected void disposeChart() {
+    if (chart != null) {
+      chart.dispose();
+      chart = null;
+    }
+  }
+
   protected void clearChartPanel() {
     view.getChartPanel().removeAll();
     view.getChartPanel().revalidate();
@@ -246,6 +249,7 @@ public abstract class BaseUnitPresenter<V extends UnitView> implements UnitPrese
 
   protected void addChartToPanel(SCP chart) {
     view.getChartPanel().add(chart, BorderLayout.CENTER);
+    chart.setMouseWheelEnabled(false);
   }
 
   protected void addDetailToPanel(JPanel detail) {

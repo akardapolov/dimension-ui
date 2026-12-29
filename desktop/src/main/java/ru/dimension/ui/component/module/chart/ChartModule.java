@@ -1,5 +1,6 @@
 package ru.dimension.ui.component.module.chart;
 
+import java.awt.Dimension;
 import java.util.List;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
@@ -13,8 +14,8 @@ import ru.dimension.ui.component.module.base.AbstractTabbedModule;
 import ru.dimension.ui.component.module.chart.main.ChartModel;
 import ru.dimension.ui.component.module.chart.main.ChartPresenter;
 import ru.dimension.ui.component.module.chart.main.unit.HistoryUnitView;
-import ru.dimension.ui.component.module.chart.main.unit.InsightUnitView;
 import ru.dimension.ui.component.module.chart.main.unit.RealtimeUnitView;
+import ru.dimension.ui.component.chart.realtime.RealtimeSCP;
 import ru.dimension.ui.exception.SeriesExceedException;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.chart.ChartRange;
@@ -39,8 +40,6 @@ public class ChartModule extends AbstractTabbedModule<ChartModel> {
   private final RealtimeUnitView realtimeUnitView;
   @Getter
   private final HistoryUnitView historyUnitView;
-  @Getter
-  private final InsightUnitView insightUnitView;
 
   public ChartModule(MessageBroker.Component component,
                      ChartKey chartKey,
@@ -56,17 +55,15 @@ public class ChartModule extends AbstractTabbedModule<ChartModel> {
 
     this.realtimeUnitView = new RealtimeUnitView(component);
     this.historyUnitView = new HistoryUnitView(component);
-    this.insightUnitView = new InsightUnitView(component);
 
-    this.presenter = new ChartPresenter(component, model, view, realtimeUnitView, historyUnitView, insightUnitView);
+    this.presenter = new ChartPresenter(component, model, view, realtimeUnitView, historyUnitView);
   }
 
   @Override
   protected List<TabDef> buildUnits() {
     return List.of(
         new TabDef(Panel.REALTIME, realtimeUnitView.getRootComponent()),
-        new TabDef(Panel.HISTORY, historyUnitView.getRootComponent()),
-        new TabDef(Panel.INSIGHT, insightUnitView.getRootComponent())
+        new TabDef(Panel.HISTORY, historyUnitView.getRootComponent())
     );
   }
 
@@ -84,12 +81,7 @@ public class ChartModule extends AbstractTabbedModule<ChartModel> {
         SwingUtilities.invokeLater(() -> {
           historyUnitView.getRootComponent().revalidate();
           historyUnitView.getRootComponent().repaint();
-        });
-      } else if (selectedIndex == Panel.INSIGHT.ordinal()) {
-        presenter.initInsightUnitIfNeeded();
-        SwingUtilities.invokeLater(() -> {
-          insightUnitView.getRootComponent().revalidate();
-          insightUnitView.getRootComponent().repaint();
+          applyDividersOnce(true);
         });
       }
     });
@@ -97,15 +89,41 @@ public class ChartModule extends AbstractTabbedModule<ChartModel> {
     return attach;
   }
 
+  private int fillHeight = -1;
+
+  public void setFillHeight(int height) {
+    if (fillHeight != height) {
+      fillHeight = height;
+      revalidate();
+    }
+  }
+
+  @Override
+  public Dimension getPreferredSize() {
+    Dimension preferred = super.getPreferredSize();
+    if (fillHeight > 0 && !isCollapsed()) {
+      return new Dimension(preferred.width, fillHeight);
+    }
+    return preferred;
+  }
+
+  public void applyDividersOnce(boolean history) {
+    if (history) {
+      historyUnitView.applyChartDetailDivider();
+    } else {
+      realtimeUnitView.applyChartDetailDivider();
+    }
+  }
+
   public void loadData() {
     try {
       this.presenter.getRealTimeChart().loadData();
     } catch (SeriesExceedException e) {
-      log.info("Series count exceeded threshold, reinitializing chart in custom mode for {}",
+      log.info("Series count exceeded threshold, switching to custom mode for {}",
                model.getMetric().getYAxis());
-      try {
-        this.presenter.getRealTimeChart().initialize();
-      } catch (Exception ignored) { }
+      if (this.presenter.getRealTimeChart() instanceof RealtimeSCP realtime) {
+        realtime.requestCustomMode();
+      }
     }
   }
 
@@ -133,11 +151,17 @@ public class ChartModule extends AbstractTabbedModule<ChartModel> {
     return presenter.isReadyRealTimeUpdate();
   }
 
+  public void dispose() {
+    presenter.dispose();
+  }
+
   public void refreshSeriesColors() {
     presenter.refreshSeriesColors();
   }
 
   public void refreshAxisSettings() {
     presenter.refreshAxisSettings();
+    realtimeUnitView.applyHeightSettings();
+    historyUnitView.applyHeightSettings();
   }
 }

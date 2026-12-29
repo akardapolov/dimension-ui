@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.log4j.Log4j2;
@@ -30,6 +31,7 @@ import ru.dimension.ui.component.model.ChartLegendState;
 import ru.dimension.ui.component.module.base.BaseUnitPresenter;
 import ru.dimension.ui.component.module.chart.ChartModule;
 import ru.dimension.ui.component.module.chart.dialog.ChartDetailDialog;
+import ru.dimension.ui.component.panel.CollectStatusPanel;
 import ru.dimension.ui.component.panel.LegendPanel;
 import ru.dimension.ui.exception.SeriesExceedException;
 import ru.dimension.ui.helper.DateHelper;
@@ -45,6 +47,9 @@ import ru.dimension.ui.model.info.gui.ChartInfo;
 import ru.dimension.ui.model.sql.GatherDataMode;
 import ru.dimension.ui.model.view.RangeRealTime;
 import ru.dimension.ui.state.ChartKey;
+import ru.dimension.ui.state.CollectHealthTracker;
+import ru.dimension.ui.state.CollectStatus;
+import ru.dimension.ui.state.CollectStatusListener;
 import ru.dimension.ui.state.UIState;
 
 @Log4j2
@@ -55,6 +60,8 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
 
   @Setter
   private Consumer<ChartDetailDialog> detailDialogConsumer;
+
+  private CollectStatusListener collectStatusListener;
 
   public PRChartPresenter(MessageBroker.Component component,
                           PRChartModel model,
@@ -68,6 +75,25 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
     initializeFromState();
     setupHandlers();
     initializeFilterPanel();
+    registerCollectStatusListener();
+  }
+
+  private void registerCollectStatusListener() {
+    CollectStatusPanel statusPanel = view.getRealTimeCollectStatusPanel();
+    collectStatusListener = status -> SwingUtilities.invokeLater(() -> statusPanel.updateStatus(status));
+    CollectHealthTracker.getInstance().addListener(model.getKey(), collectStatusListener);
+
+    CollectStatus currentStatus = CollectHealthTracker.getInstance().getStatus(model.getKey());
+    if (currentStatus != null) {
+      SwingUtilities.invokeLater(() -> statusPanel.updateStatus(currentStatus));
+    }
+  }
+
+  public void dispose() {
+    if (collectStatusListener != null) {
+      CollectHealthTracker.getInstance().removeListener(model.getKey(), collectStatusListener);
+      collectStatusListener = null;
+    }
   }
 
   @Override
@@ -99,6 +125,7 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
         () -> {
           isReadyRealTimeUpdate = false;
           clearChartPanel();
+          disposeChart();
 
           chart = createChartInstance(topMapSelected);
 
@@ -197,16 +224,25 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
     QueryInfo queryInfo = model.getQueryInfo();
 
     if (GatherDataMode.BY_CLIENT_JDBC.equals(queryInfo.getGatherDataMode())) {
-      return new ClientRealtimeSCP(model.getSqlQueryState(), dStore, config, key, topMapSelected);
+      return bindSelectionHint(new ClientRealtimeSCP(model.getSqlQueryState(), dStore, config, key, topMapSelected));
     } else if (GatherDataMode.BY_CLIENT_HTTP.equals(queryInfo.getGatherDataMode())) {
-      return new ClientRealtimeSCP(model.getSqlQueryState(), dStore, config, key, topMapSelected);
+      return bindSelectionHint(new ClientRealtimeSCP(model.getSqlQueryState(), dStore, config, key, topMapSelected));
     } else if (GatherDataMode.BY_CLIENT_JMX.equals(queryInfo.getGatherDataMode())) {
-      return new ClientRealtimeSCP(model.getSqlQueryState(), dStore, config, key, topMapSelected);
+      return bindSelectionHint(new ClientRealtimeSCP(model.getSqlQueryState(), dStore, config, key, topMapSelected));
     } else if (GatherDataMode.BY_CLIENT_OS.equals(queryInfo.getGatherDataMode())) {
-      return new ClientRealtimeSCP(model.getSqlQueryState(), dStore, config, key, topMapSelected);
+      return bindSelectionHint(new ClientRealtimeSCP(model.getSqlQueryState(), dStore, config, key, topMapSelected));
     } else {
-      return new ServerRealtimeSCP(model.getSqlQueryState(), dStore, config, key, topMapSelected);
+      return bindSelectionHint(new ServerRealtimeSCP(model.getSqlQueryState(), dStore, config, key, topMapSelected));
     }
+  }
+
+  private SCP bindSelectionHint(SCP chartInstance) {
+    chartInstance.setOnSelectionAttempt(this::handleSelectionAttempt);
+    return chartInstance;
+  }
+
+  private void handleSelectionAttempt() {
+    SwingUtilities.invokeLater(() -> view.highlightDetailsButton());
   }
 
   private ChartConfig buildChartConfig() {
@@ -235,6 +271,7 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
     config.setChartInfo(chartInfoCopy);
     config.setQueryInfo(model.getQueryInfo());
     config.setSelectionWheelEnabled(false);
+    config.setSelectionEnabled(false);
 
     return config;
   }
@@ -334,10 +371,8 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
     ChartKey chartKey = model.getChartKey();
     Destination destinationRealtime = getDestination(Panel.REALTIME, chartKey);
     Destination destinationHistory = getDestination(Panel.HISTORY, chartKey);
-    Destination destinationInsight = getDestination(Panel.INSIGHT, chartKey);
     broker.addReceiver(destinationRealtime, chartModule.getPresenter());
     broker.addReceiver(destinationHistory, chartModule.getPresenter());
-    broker.addReceiver(destinationInsight, chartModule.getPresenter());
 
     if (detailDialogConsumer != null) {
       detailDialogConsumer.accept(dialog);
@@ -348,7 +383,6 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
       public void windowClosed(java.awt.event.WindowEvent e) {
         broker.deleteReceiver(destinationRealtime, chartModule.getPresenter());
         broker.deleteReceiver(destinationHistory, chartModule.getPresenter());
-        broker.deleteReceiver(destinationInsight, chartModule.getPresenter());
 
         if (detailDialogConsumer != null) {
           detailDialogConsumer.accept(null);

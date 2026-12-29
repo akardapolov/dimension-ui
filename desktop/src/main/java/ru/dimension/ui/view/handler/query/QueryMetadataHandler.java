@@ -36,6 +36,7 @@ import ru.dimension.ui.bus.event.UpdateMetadataColumnsEvent;
 import ru.dimension.ui.collector.HttpLoader;
 import ru.dimension.ui.collector.JmxLoader;
 import ru.dimension.ui.collector.OsLoader;
+import ru.dimension.ui.collector.collect.os.LocalOsMetricsSource;
 import ru.dimension.ui.collector.collect.prometheus.ExporterParser;
 import ru.dimension.ui.collector.http.HttpResponseFetcher;
 import ru.dimension.ui.exception.NotFoundException;
@@ -45,9 +46,11 @@ import ru.dimension.ui.manager.ProfileManager;
 import ru.dimension.ui.model.RunStatus;
 import ru.dimension.ui.model.config.Metric;
 import ru.dimension.ui.model.info.ConnectionInfo;
+import ru.dimension.ui.security.EncryptDecrypt;
 import ru.dimension.ui.model.info.ProfileInfo;
 import ru.dimension.ui.model.info.QueryInfo;
 import ru.dimension.ui.model.info.TableInfo;
+import ru.dimension.ui.model.parse.ParseType;
 import ru.dimension.ui.model.table.JXTableCase;
 import ru.dimension.ui.model.type.ConnectionType;
 import ru.dimension.ui.view.dialog.TimestampColumnChooser;
@@ -75,6 +78,7 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
   private final ExporterParser exporterParser;
   private final HttpResponseFetcher httpResponseFetcher;
   private final DStore dStore;
+  private final EncryptDecrypt encryptDecrypt;
   private final ExecutorService loadExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
   private final JCheckBox checkboxConfig;
@@ -97,7 +101,8 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
                               @Named("exporterParser") ExporterParser exporterParser,
                               @Named("httpResponseFetcher") HttpResponseFetcher httpResponseFetcher,
                               @Named("localDB") DStore dStore,
-                              @Named("eventBus") EventBus eventBus) {
+                              @Named("eventBus") EventBus eventBus,
+                              EncryptDecrypt encryptDecrypt) {
     this.profileManager = profileManager;
     this.profileCase = profileCase;
     this.taskCase = taskCase;
@@ -119,6 +124,7 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
     this.exporterParser = exporterParser;
     this.httpResponseFetcher = httpResponseFetcher;
     this.dStore = dStore;
+    this.encryptDecrypt = encryptDecrypt;
 
     this.checkboxConfig = checkboxConfig;
   }
@@ -156,10 +162,14 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
         return;
       }
 
+      ConnectionInfo connectionInfo = getConnectionInfo();
+
       if (table.getCProfiles() != null) {
-        int input = JOptionPane.showConfirmDialog(new JDialog(),
-                                                  "Do you want to rewrite existing metadata for query "
-                                                      + query.getName() + " ?");
+        String confirmMessage = ConnectionType.OS.equals(connectionInfo.getType())
+            ? "Rewriting metadata for OS query " + query.getName()
+                + " recreates the table and makes previously collected data unavailable. Continue?"
+            : "Do you want to rewrite existing metadata for query " + query.getName() + " ?";
+        int input = JOptionPane.showConfirmDialog(new JDialog(), confirmMessage);
         if (input != 0) {
           return;
         }
@@ -173,7 +183,6 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
       }
 
       int querySelectedRow = queryCase.getJxTable().getSelectedRow();
-      ConnectionInfo connectionInfo = getConnectionInfo();
 
       metadataQueryPanel.getLoadMetadata().setEnabled(false);
       CompletableFuture<Object> future = CompletableFuture.supplyAsync(() -> {
@@ -471,6 +480,10 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
 
     TProfile tProfile;
     try {
+      if (connectionInfo.getParseType() != ParseType.PROMETHEUS) {
+        throw new IllegalStateException("Only Prometheus parsing is supported for metadata building, got: " + connectionInfo.getParseType());
+      }
+
       SProfile sProfile = new SProfile();
       sProfile.setTableName(tableInfo.getTableName());
       sProfile.setTableType(tableInfo.getTableType() == null ? TType.TIME_SERIES : tableInfo.getTableType());
@@ -478,7 +491,7 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
       sProfile.setBackendType(tableInfo.getBackendType() == null ? BType.BERKLEYDB : tableInfo.getBackendType());
       sProfile.setCompression(true);
 
-      fillSProfileFromResponse(exporterParser, httpResponseFetcher.fetchResponse(getHttpProtocol(connectionInfo)), sProfile);
+      fillSProfileFromResponse(exporterParser, httpResponseFetcher.fetchResponse(getHttpProtocol(connectionInfo, encryptDecrypt)), connectionInfo.getParseType(), sProfile);
       tProfile = dStore.loadDirectTableMetadata(sProfile);
     } catch (Exception e) {
       log.catching(e);
@@ -562,6 +575,7 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
   private void loadMetadataOs(ConnectionInfo connectionInfo, int queryId) {
     QueryInfo queryInfo = getQueryInfo(queryId);
     TableInfo tableInfo = getTableInfo(queryInfo);
+    boolean freshTable = tableInfo.getCProfiles() == null || tableInfo.getCProfiles().isEmpty();
 
     if (!getOsProtocol(connectionInfo, null).isLocal()) {
       throw new IllegalStateException("Remote OS collection is not available yet: " + connectionInfo.getName());
@@ -576,7 +590,7 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
       sProfile.setBackendType(tableInfo.getBackendType() == null ? BType.BERKLEYDB : tableInfo.getBackendType());
       sProfile.setCompression(true);
 
-      fillSProfileOs(sProfile, OsLoader.localProcessorCount());
+      fillSProfileOs(sProfile, LocalOsMetricsSource.localProcessorCount());
       tProfile = dStore.loadDirectTableMetadata(sProfile);
     } catch (Exception e) {
       log.catching(e);
@@ -591,6 +605,10 @@ public final class QueryMetadataHandler implements ActionListener, CommonViewHan
     tableInfo.setBackendType(tProfile.getBackendType());
     tableInfo.setCompression(tProfile.getCompression());
     tableInfo.setCProfiles(tProfile.getCProfiles());
+
+    if (freshTable && (tableInfo.getDimensionColumnList() == null || tableInfo.getDimensionColumnList().isEmpty())) {
+      tableInfo.setDimensionColumnList(List.of(COLUMN_PROC_CPU_MAP, COLUMN_PROC_MEM_MAP));
+    }
 
     autoSelectTimestampColumn(tableInfo);
 

@@ -55,6 +55,9 @@ class UISettingsDefaultTest {
     assertTrue(chartSettings.isValueAbbreviation());
     assertTrue(chartSettings.isValueAxisFixedSize());
     assertEquals(50, chartSettings.getValueAxisFixedWidth());
+    assertEquals(ChartUISettings.DEFAULT_CHART_HEIGHT, chartSettings.getChartHeight());
+    assertEquals(ChartUISettings.DEFAULT_CHART_DETAIL_SPLIT_PERCENT,
+                 chartSettings.getChartDetailSplitPercent());
   }
 
   @Test
@@ -63,6 +66,8 @@ class UISettingsDefaultTest {
 
     UISettings custom = new UISettings();
     custom.getChartSettings().setLegendFixedWidth(222);
+    custom.getChartSettings().setChartHeight(480);
+    custom.getChartSettings().setChartDetailSplitPercent(70);
     gsonHelper.createConfigDir(UISettings.class);
     gsonHelper.add(custom, UISettings.class);
 
@@ -71,6 +76,8 @@ class UISettingsDefaultTest {
     List<UISettings> settingsList = gsonHelper.getConfigList(UISettings.class);
     assertEquals(1, settingsList.size());
     assertEquals(222, settingsList.get(0).getChartSettings().getLegendFixedWidth());
+    assertEquals(480, settingsList.get(0).getChartSettings().getChartHeight());
+    assertEquals(70, settingsList.get(0).getChartSettings().getChartDetailSplitPercent());
   }
 
   @Test
@@ -102,6 +109,9 @@ class UISettingsDefaultTest {
     }
     assertTrue(chartSettings.isHideCustomLegend());
     assertEquals(100, chartSettings.getLegendFixedWidth());
+    assertEquals(ChartUISettings.DEFAULT_CHART_HEIGHT, chartSettings.getChartHeight());
+    assertEquals(ChartUISettings.DEFAULT_CHART_DETAIL_SPLIT_PERCENT,
+                 chartSettings.getChartDetailSplitPercent());
   }
 
 }

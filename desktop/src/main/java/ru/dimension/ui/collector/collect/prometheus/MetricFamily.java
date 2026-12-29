@@ -24,7 +24,6 @@ public class MetricFamily {
     private Summary summary;
     private Untyped untyped;
     private Histogram histogram;
-    private Long timestampMs;
   }
 
   @Data

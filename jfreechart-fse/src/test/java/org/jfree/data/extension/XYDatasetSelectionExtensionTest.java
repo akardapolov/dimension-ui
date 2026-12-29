@@ -40,6 +40,7 @@
 
 package org.jfree.data.extension;
 
+import org.jfree.data.extension.DatasetIterator;
 import org.jfree.data.extension.impl.XYCursor;
 import org.jfree.data.extension.impl.XYDatasetSelectionExtension;
 import org.jfree.data.xy.XYSeries;
@@ -47,7 +48,6 @@ import org.jfree.data.xy.XYSeriesCollection;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
-import org.junit.jupiter.api.Test;
 
 /**
  * Some tests for the {@link XYDatasetSelectionExtension} class.
@@ -75,15 +75,116 @@ public class XYDatasetSelectionExtensionTest {
         
         cursor.setPosition(1, 99);
         // fetching the value for a key that does not exist
-        try {
-            ext.isSelected(cursor);
-            fail("Expected an ArrayIndexOutOfBoundsException.");
-        } catch (ArrayIndexOutOfBoundsException e) {
-            // expected in this case
-        } catch (NullPointerException e) {
-            // expected in this case
-            // bad
+        assertFalse(ext.isSelected(cursor));
+    }
+
+    @Test
+    public void testSeriesCountGrowthBeyondInitialCapacity() {
+        XYSeriesCollection dataset = new XYSeriesCollection();
+        for (int i = 0; i < 55; i++) {
+            XYSeries s = new XYSeries("S" + i);
+            s.add(1.0, 1.0);
+            dataset.addSeries(s);
+        }
+        XYDatasetSelectionExtension ext = new XYDatasetSelectionExtension(dataset);
+
+        // dataset change that adds a new series (simulated via datasetChanged)
+        XYSeries sNew = new XYSeries("S55");
+        sNew.add(1.0, 1.0);
+        dataset.addSeries(sNew);
+
+        // accessing the selection of the new series must not throw
+        XYCursor cursor = new XYCursor(55, 0);
+        assertFalse(ext.isSelected(cursor));
+        ext.setSelected(cursor, true);
+        assertTrue(ext.isSelected(cursor));
+
+        // all series remain accessible
+        for (int i = 0; i < 56; i++) {
+            XYCursor c = new XYCursor(i, 0);
+            if (i == 55) {
+                assertTrue(ext.isSelected(c));
+            } else {
+                assertFalse(ext.isSelected(c));
+            }
         }
     }
 
+    @Test
+    public void testSeriesRemovalShrinksSelectionData() {
+        XYSeriesCollection dataset = new XYSeriesCollection();
+        for (int i = 0; i < 10; i++) {
+            XYSeries s = new XYSeries("S" + i);
+            s.add(1.0, 1.0);
+            dataset.addSeries(s);
+        }
+        XYDatasetSelectionExtension ext = new XYDatasetSelectionExtension(dataset);
+
+        // mark the last series as selected
+        ext.setSelected(new XYCursor(9, 0), true);
+        assertTrue(ext.isSelected(new XYCursor(9, 0)));
+
+        // remove the last series from the dataset
+        dataset.removeSeries(9);
+
+        // selection of the removed series must now be false
+        assertFalse(ext.isSelected(new XYCursor(9, 0)));
+
+        // iterator must not yield cursors for the removed series
+        int count = 0;
+        for (DatasetIterator<XYCursor> it = ext.getIterator(); it.hasNext(); ) {
+            int series = it.next().series;
+            if (series == 9) {
+                fail("Iterator yielded cursor for removed series 9");
+            }
+            count++;
+        }
+        assertEquals(9, count);
+    }
+
+    @Test
+    public void testConstructorWithListener() {
+        XYSeriesCollection dataset = new XYSeriesCollection();
+        XYSeries s1 = new XYSeries("S1");
+        s1.add(1.0, 1.0);
+        dataset.addSeries(s1);
+
+        XYDatasetSelectionExtension ext = new XYDatasetSelectionExtension(dataset, null);
+
+        // selection must be initialized (all false)
+        assertFalse(ext.isSelected(new XYCursor(0, 0)));
+        ext.setSelected(new XYCursor(0, 0), true);
+        assertTrue(ext.isSelected(new XYCursor(0, 0)));
+    }
+
+    @Test
+    public void testIteratorAfterGrowthBeyondInitialCapacity() {
+        XYSeriesCollection dataset = new XYSeriesCollection();
+        for (int i = 0; i < 55; i++) {
+            XYSeries s = new XYSeries("S" + i);
+            s.add(1.0, 1.0);
+            dataset.addSeries(s);
+        }
+        XYDatasetSelectionExtension ext = new XYDatasetSelectionExtension(dataset);
+
+        XYSeries sNew = new XYSeries("S55");
+        sNew.add(1.0, 1.0);
+        dataset.addSeries(sNew);
+
+        // mark one item in the new series
+        ext.setSelected(new XYCursor(55, 0), true);
+
+        // iterator must yield exactly 56 cursors, including the new series
+        int count = 0;
+        boolean sawNewSeries = false;
+        for (DatasetIterator<XYCursor> it = ext.getIterator(); it.hasNext(); ) {
+            int series = it.next().series;
+            if (series == 55) {
+                sawNewSeries = true;
+            }
+            count++;
+        }
+        assertEquals(56, count);
+        assertTrue(sawNewSeries);
+    }
 }

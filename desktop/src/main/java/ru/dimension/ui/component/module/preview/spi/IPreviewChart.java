@@ -14,4 +14,7 @@ public interface IPreviewChart {
   void handleLegendChange(ChartLegendState state);
   void handleChartConfigState(ChartConfigState state);
   void setCollapsed(boolean collapsed);
+
+  default void dispose() {
+  }
 }

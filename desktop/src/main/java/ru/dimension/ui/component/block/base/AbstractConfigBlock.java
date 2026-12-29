@@ -26,6 +26,7 @@ public abstract class AbstractConfigBlock extends JPanel {
     public List<Item> leftItems;
     public List<Component> rightItems;
     public Component trailing;
+    public Component trailingFill;
   }
 
   protected AbstractConfigBlock(Spec spec) {
@@ -68,8 +69,11 @@ public abstract class AbstractConfigBlock extends JPanel {
     gbc.gridx = gridx;
     gbc.weightx = 1.0;
     gbc.fill = GridBagConstraints.BOTH;
-    add(new JPanel() {{
-      setOpaque(false);
-    }}, gbc);
+    Component fillComponent = spec.trailingFill != null
+        ? spec.trailingFill
+        : new JPanel() {{
+          setOpaque(false);
+        }};
+    add(fillComponent, gbc);
   }
 }

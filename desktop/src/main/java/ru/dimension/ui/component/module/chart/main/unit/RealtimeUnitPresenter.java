@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
+import javax.swing.SwingUtilities;
 import lombok.Getter;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.db.core.DStore;
@@ -25,6 +26,7 @@ import ru.dimension.ui.component.chart.realtime.ServerRealtimeSCP;
 import ru.dimension.ui.component.model.ChartLegendState;
 import ru.dimension.ui.component.module.base.BaseUnitPresenter;
 import ru.dimension.ui.component.module.chart.main.ChartModel;
+import ru.dimension.ui.component.panel.CollectStatusPanel;
 import ru.dimension.ui.component.panel.LegendPanel;
 import ru.dimension.ui.component.panel.popup.filter.FilterPanel;
 import ru.dimension.ui.component.panel.popup.filter.RealtimeStateProvider;
@@ -41,6 +43,9 @@ import ru.dimension.ui.model.sql.GatherDataMode;
 import ru.dimension.ui.model.view.RangeRealTime;
 import ru.dimension.ui.model.view.SeriesType;
 import ru.dimension.ui.state.ChartKey;
+import ru.dimension.ui.state.CollectHealthTracker;
+import ru.dimension.ui.state.CollectStatus;
+import ru.dimension.ui.state.CollectStatusListener;
 import ru.dimension.ui.state.UIState;
 
 @Log4j2
@@ -48,6 +53,8 @@ public class RealtimeUnitPresenter extends BaseUnitPresenter<RealtimeUnitView> i
 
   @Getter
   private boolean isReadyUpdate = false;
+
+  private CollectStatusListener collectStatusListener;
 
   public RealtimeUnitPresenter(MessageBroker.Component component,
                                ChartModel model,
@@ -61,6 +68,25 @@ public class RealtimeUnitPresenter extends BaseUnitPresenter<RealtimeUnitView> i
     initializeFromState();
     setupHandlers();
     initializeFilterPanel();
+    registerCollectStatusListener();
+  }
+
+  private void registerCollectStatusListener() {
+    CollectStatusPanel statusPanel = view.getRealTimeCollectStatusPanel();
+    collectStatusListener = status -> SwingUtilities.invokeLater(() -> statusPanel.updateStatus(status));
+    CollectHealthTracker.getInstance().addListener(model.getKey(), collectStatusListener);
+
+    CollectStatus currentStatus = CollectHealthTracker.getInstance().getStatus(model.getKey());
+    if (currentStatus != null) {
+      SwingUtilities.invokeLater(() -> statusPanel.updateStatus(currentStatus));
+    }
+  }
+
+  public void dispose() {
+    if (collectStatusListener != null) {
+      CollectHealthTracker.getInstance().removeListener(model.getKey(), collectStatusListener);
+      collectStatusListener = null;
+    }
   }
 
   private void setupHandlers() {
@@ -178,6 +204,7 @@ public class RealtimeUnitPresenter extends BaseUnitPresenter<RealtimeUnitView> i
           view.getRealTimeChartDetailSplitPane().revalidate();
           view.getRealTimeChartDetailSplitPane().repaint();
 
+          disposeChart();
           chart = createChartInstance(topMapSelected);
 
           if (seriesColorMap != null) {

@@ -23,7 +23,6 @@ import ru.dimension.ui.component.panel.range.HistoryRangePanel;
 public class ReportChartView extends BaseUnitView {
 
   private int configDividerLocation = 32;
-  private int chartDividerLocation = 250;
 
   private final MessageBroker.Component component;
 
@@ -72,7 +71,6 @@ public class ReportChartView extends BaseUnitView {
     getConfigPanel().add(historyConfigBlock, BorderLayout.CENTER);
 
     getConfigChartSplitPane().setDividerLocation(configDividerLocation);
-    getChartDetailSplitPane().setDividerLocation(chartDividerLocation);
   }
 
   private JLabel getBoldLabel(String text) {

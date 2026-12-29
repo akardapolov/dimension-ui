@@ -13,18 +13,15 @@ import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
-import java.awt.geom.RoundRectangle2D;
 import java.util.Arrays;
 import java.util.Locale;
 import javax.swing.JPanel;
-import javax.swing.Timer;
 import ru.dimension.ui.laf.LaF;
 import ru.dimension.ui.model.function.NormFunction;
-import ru.dimension.ui.model.function.PercentileFunction;
 import ru.dimension.ui.model.function.TimeRangeFunction;
 
 public class FunctionPreviewPanel extends JPanel {
-  private enum PreviewType { IDLE, TIME_RANGE, NORM, PERCENTILE }
+  private enum PreviewType { IDLE, TIME_RANGE, NORM }
 
   private static final double[] TIME_RANGE_SAMPLE = {
       8, 12, 10, 14, 11, 17, 15, 13, 18, 16, 14, 12,
@@ -35,11 +32,6 @@ public class FunctionPreviewPanel extends JPanel {
       1200, 1800, 900, 2200, 1600, 2400, 1750
   };
 
-  private static final double[] PERCENTILE_SAMPLE = {
-      8, 9, 10, 10, 11, 11, 12, 13, 13, 14,
-      14, 15, 15, 16, 17, 18, 20, 23, 31, 48
-  };
-
   private PreviewType previewType = PreviewType.IDLE;
 
   private TimeRangeFunction currentTimeRangeFunction;
@@ -47,20 +39,6 @@ public class FunctionPreviewPanel extends JPanel {
 
   private NormFunction currentNormFunction;
   private NormFunction normFunction;
-
-  private PercentileFunction currentPercentileFunction;
-  private PercentileFunction percentileFunction;
-
-  private float percentileLineProgress = 0f;
-  private float percentileZoneAlpha   = 0f;
-  private float percentileGaugeProgress = 0f;
-
-  private float percentileLineFrom  = 0f;
-  private float percentileLineTarget = 0f;
-
-  private Timer animationTimer;
-  private long  animationStartTime;
-  private static final int ANIM_DURATION_MS = 350;
 
   public FunctionPreviewPanel() {
     LaF.setBackgroundConfigPanel(CHART_PANEL, this);
@@ -71,70 +49,28 @@ public class FunctionPreviewPanel extends JPanel {
   }
 
   public void showTimeRangePreview(TimeRangeFunction current, TimeRangeFunction hovered) {
-    stopAnimation();
     this.currentTimeRangeFunction = current;
     this.timeRangeFunction = hovered;
     this.currentNormFunction = null;
     this.normFunction = null;
-    this.currentPercentileFunction = null;
-    this.percentileFunction = null;
     this.previewType = hovered == null ? PreviewType.IDLE : PreviewType.TIME_RANGE;
     repaint();
   }
 
   public void showNormPreview(NormFunction current, NormFunction hovered) {
-    stopAnimation();
     this.currentNormFunction = current;
     this.normFunction = hovered;
     this.currentTimeRangeFunction = null;
     this.timeRangeFunction = null;
-    this.currentPercentileFunction = null;
-    this.percentileFunction = null;
     this.previewType = hovered == null ? PreviewType.IDLE : PreviewType.NORM;
     repaint();
   }
 
-  public void showPercentilePreview(PercentileFunction current, PercentileFunction hovered) {
-    this.currentTimeRangeFunction = null;
-    this.timeRangeFunction = null;
-    this.currentNormFunction = null;
-    this.normFunction = null;
-    this.currentPercentileFunction = current;
-
-    if (hovered == null) {
-      this.percentileFunction = null;
-      this.previewType = PreviewType.IDLE;
-      stopAnimation();
-      repaint();
-      return;
-    }
-
-    float newTarget = (float) getPercentileRatio(hovered);
-
-    if (this.percentileFunction == null || previewType != PreviewType.PERCENTILE) {
-      percentileLineFrom     = 0f;
-      percentileLineProgress = 0f;
-      percentileZoneAlpha    = 0f;
-      percentileGaugeProgress = 0f;
-    } else {
-      percentileLineFrom = percentileLineProgress;
-    }
-
-    percentileLineTarget   = newTarget;
-    this.percentileFunction = hovered;
-    this.previewType        = PreviewType.PERCENTILE;
-
-    startAnimation();
-  }
-
   public void clearPreview() {
-    stopAnimation();
     this.currentTimeRangeFunction = null;
     this.timeRangeFunction = null;
     this.currentNormFunction = null;
     this.normFunction = null;
-    this.currentPercentileFunction = null;
-    this.percentileFunction = null;
     this.previewType = PreviewType.IDLE;
     setToolTipText("Наведите курсор на вариант настройки ниже");
     repaint();
@@ -142,38 +78,6 @@ public class FunctionPreviewPanel extends JPanel {
 
   public void setText(String text) {
     setToolTipText(text);
-  }
-
-  private void startAnimation() {
-    stopAnimation();
-    animationStartTime = System.currentTimeMillis();
-    animationTimer = new Timer(16, e -> {
-      long elapsed = System.currentTimeMillis() - animationStartTime;
-      float t = Math.min(1f, (float) elapsed / ANIM_DURATION_MS);
-      float eased = easeOutCubic(t);
-
-      percentileLineProgress  = percentileLineFrom + (percentileLineTarget - percentileLineFrom) * eased;
-      percentileZoneAlpha     = eased;
-      percentileGaugeProgress = eased * percentileLineTarget;
-
-      repaint();
-
-      if (t >= 1f) {
-        stopAnimation();
-      }
-    });
-    animationTimer.start();
-  }
-
-  private void stopAnimation() {
-    if (animationTimer != null && animationTimer.isRunning()) {
-      animationTimer.stop();
-    }
-  }
-
-  private float easeOutCubic(float t) {
-    float f = 1f - t;
-    return 1f - f * f * f;
   }
 
   @Override
@@ -194,7 +98,6 @@ public class FunctionPreviewPanel extends JPanel {
     switch (previewType) {
       case TIME_RANGE  -> paintTimeRangePreview(g2, card);
       case NORM        -> paintNormPreview(g2, card);
-      case PERCENTILE  -> paintPercentilePreview(g2, card);
       case IDLE        -> paintIdlePreview(g2, card);
     }
 
@@ -276,157 +179,6 @@ public class FunctionPreviewPanel extends JPanel {
     drawBarChart(g2, afterPlot, hoverNormalized, accent, "max " + formatValue(maxOf(hoverNormalized)), commonMax);
 
     drawArrowArea(g2, layout[1], getNormOperationLabel(normFunction), accent);
-  }
-
-  private void paintPercentilePreview(Graphics2D g2, Rectangle card) {
-    Color accent = new Color(255, 160, 50);
-
-    String meta = percentileFunction == PercentileFunction.NONE
-        ? "disabled"
-        : percentileFunction.getName();
-    drawHeader(g2, card, "Percentile preview", meta);
-
-    int gaugeW   = 38;
-    int gapRight = 8;
-    int contentX = card.x + 10;
-    int contentY = card.y + 28;
-    int contentW = card.width - 20;
-    int contentH = card.height - 38;
-
-    Rectangle chartBox = new Rectangle(contentX, contentY, contentW - gaugeW - gapRight, contentH);
-    Rectangle gaugeBox = new Rectangle(contentX + contentW - gaugeW, contentY, gaugeW, contentH);
-
-    Rectangle plot = drawChartBox(g2, chartBox, "Distribution", null);
-
-    drawGrid(g2, plot);
-    drawLineSeries(g2, plot, PERCENTILE_SAMPLE, getRawSeriesColor(), withAlpha(getRawSeriesColor(), 18), 1.6f, true);
-
-    if (percentileFunction != PercentileFunction.NONE && percentileLineProgress > 0f) {
-      double pValue  = getPercentileValue(PERCENTILE_SAMPLE, percentileFunction);
-      double dataMax = Math.max(1d, maxOf(PERCENTILE_SAMPLE));
-      int lineY = mapY(pValue, dataMax, plot);
-
-      int zoneAlphaInt = Math.round(percentileZoneAlpha * 35f);
-      g2.setColor(withAlpha(accent, zoneAlphaInt));
-      g2.fillRect(plot.x, plot.y, plot.width, lineY - plot.y);
-
-      int dashedAlpha = Math.round(percentileZoneAlpha * 220f);
-      g2.setColor(withAlpha(accent, dashedAlpha));
-      float[] dash = {5f, 4f};
-      g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, dash, 0f));
-      g2.drawLine(plot.x, lineY, plot.x + plot.width, lineY);
-
-      g2.setStroke(new BasicStroke(1f));
-      g2.setFont(getFont().deriveFont(Font.BOLD, 9f));
-      g2.setColor(withAlpha(accent, dashedAlpha));
-      String pLabel = percentileFunction.getName();
-      g2.drawString(pLabel, plot.x + 3, lineY - 3);
-
-      int countBelow = countBelowPercentile(PERCENTILE_SAMPLE, percentileFunction);
-      int total = PERCENTILE_SAMPLE.length;
-      String pctText = countBelow + "/" + total + " below";
-      g2.setFont(getFont().deriveFont(Font.PLAIN, 9f));
-      FontMetrics fm = g2.getFontMetrics();
-      g2.drawString(pctText, plot.x + plot.width - fm.stringWidth(pctText) - 2, lineY - 3);
-    }
-
-    drawGauge(g2, gaugeBox, accent);
-  }
-
-  private void drawGauge(Graphics2D g2, Rectangle box, Color accent) {
-    Color boxBg  = getChartBoxColor();
-    Color border = getBorderColor();
-
-    g2.setColor(boxBg);
-    g2.fill(new RoundRectangle2D.Float(box.x, box.y, box.width, box.height, 10, 10));
-    g2.setColor(border);
-    g2.draw(new RoundRectangle2D.Float(box.x, box.y, box.width, box.height, 10, 10));
-
-    int padX = 10;
-    int padT = 8;
-    int padB = 8;
-    int trackX = box.x + padX;
-    int trackW = 10;
-    int trackY = box.y + padT;
-    int trackH = box.height - padT - padB;
-
-    g2.setColor(withAlpha(border, 160));
-    g2.fill(new RoundRectangle2D.Float(trackX, trackY, trackW, trackH, 6, 6));
-
-    if (percentileGaugeProgress > 0f) {
-      int fillH = Math.round(percentileGaugeProgress * trackH);
-      int fillY = trackY + trackH - fillH;
-      g2.setColor(withAlpha(accent, 200));
-      g2.fill(new RoundRectangle2D.Float(trackX, fillY, trackW, fillH, 6, 6));
-
-      g2.setColor(accent);
-      g2.fill(new RoundRectangle2D.Float(trackX, fillY, trackW, Math.min(6, fillH), 6, 6));
-    }
-
-    PercentileFunction[] marks = {
-        PercentileFunction.P50,
-        PercentileFunction.P90,
-        PercentileFunction.P95,
-        PercentileFunction.P99
-    };
-
-    g2.setFont(getFont().deriveFont(Font.PLAIN, 8f));
-    FontMetrics fm = g2.getFontMetrics();
-
-    for (PercentileFunction mark : marks) {
-      double ratio = getPercentileRatio(mark);
-      int markY = trackY + trackH - (int) Math.round(ratio * trackH);
-
-      boolean isActive = percentileFunction == mark;
-      Color markColor = isActive
-          ? accent
-          : withAlpha(getSecondaryTextColor(), 140);
-
-      g2.setColor(markColor);
-      g2.setStroke(new BasicStroke(isActive ? 1.4f : 0.8f));
-      g2.drawLine(trackX + trackW, markY, trackX + trackW + 5, markY);
-
-      String lbl = mark.getName();
-      g2.setColor(markColor);
-      g2.drawString(lbl, trackX + trackW + 7, markY + fm.getAscent() / 2);
-    }
-
-    g2.setFont(getFont().deriveFont(Font.PLAIN, 7f));
-    fm = g2.getFontMetrics();
-    g2.setColor(withAlpha(getSecondaryTextColor(), 120));
-
-    String topLbl = "max";
-    g2.drawString(topLbl, trackX + trackW / 2 - fm.stringWidth(topLbl) / 2, trackY - 1);
-
-    String botLbl = "min";
-    g2.drawString(botLbl, trackX + trackW / 2 - fm.stringWidth(botLbl) / 2, trackY + trackH + fm.getAscent() + 1);
-  }
-
-  private double getPercentileRatio(PercentileFunction function) {
-    return switch (function) {
-      case NONE -> 0.0;
-      case P50  -> 0.50;
-      case P90  -> 0.90;
-      case P95  -> 0.95;
-      case P99  -> 0.99;
-    };
-  }
-
-  private double getPercentileValue(double[] data, PercentileFunction function) {
-    double[] sorted = Arrays.stream(data).sorted().toArray();
-    int idx = switch (function) {
-      case NONE -> sorted.length - 1;
-      case P50  -> (int) Math.floor(sorted.length * 0.50);
-      case P90  -> (int) Math.floor(sorted.length * 0.90);
-      case P95  -> (int) Math.floor(sorted.length * 0.95);
-      case P99  -> (int) Math.floor(sorted.length * 0.99);
-    };
-    return sorted[Math.min(idx, sorted.length - 1)];
-  }
-
-  private int countBelowPercentile(double[] data, PercentileFunction function) {
-    double threshold = getPercentileValue(data, function);
-    return (int) Arrays.stream(data).filter(v -> v <= threshold).count();
   }
 
   private Rectangle[] buildTwoChartsLayout(Rectangle card) {

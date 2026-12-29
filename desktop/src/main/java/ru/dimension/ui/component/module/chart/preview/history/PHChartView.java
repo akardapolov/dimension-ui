@@ -7,6 +7,7 @@ import java.awt.Font;
 import java.awt.event.ActionListener;
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.SwingUtilities;
 import lombok.Getter;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.ui.component.block.HistoryConfigBlock;
@@ -20,12 +21,11 @@ import ru.dimension.ui.component.panel.function.TimeRangeFunctionPanel;
 import ru.dimension.ui.component.panel.popup.action.ActionPanel;
 import ru.dimension.ui.component.panel.popup.filter.FilterPanel;
 import ru.dimension.ui.component.panel.range.HistoryRangePanel;
+import ru.dimension.ui.helper.DetailsButtonHint;
 
 @Log4j2
 @Getter
 public class PHChartView extends BaseUnitView {
-  private static final Dimension dimension = new Dimension(100, 200);
-
   private final MessageBroker.Component component;
 
   private final FunctionPanel historyFunctionPanel;
@@ -40,8 +40,6 @@ public class PHChartView extends BaseUnitView {
   private final PreviewMode previewMode;
 
   private final HistoryConfigBlock historyConfigBlock;
-
-  private final int configDividerLocation = 32;
 
   public PHChartView(MessageBroker.Component component, PreviewMode previewMode) {
     super(LayoutMode.CONFIG_CHART_ONLY);
@@ -58,28 +56,26 @@ public class PHChartView extends BaseUnitView {
     this.detailsButton = new JButton("Details");
     syncButtonSize(historyActionPanel.getButton(), detailsButton);
 
-    if (previewMode == PreviewMode.PREVIEW) {
-      this.historyConfigBlock = new HistoryConfigBlock(
-          historyFunctionPanel,
-          historyRangePanel,
-          historyLegendPanel,
-          historyActionPanel,
-          detailsButton
-      );
-    } else {
-      this.historyConfigBlock = new HistoryConfigBlock(
-          historyFunctionPanel,
-          historyRangePanel,
-          historyLegendPanel
-      );
-    }
+    this.historyConfigBlock = new HistoryConfigBlock(
+        historyFunctionPanel,
+        historyRangePanel,
+        historyLegendPanel,
+        historyActionPanel,
+        detailsButton
+    );
 
     getConfigPanel().setLayout(new BorderLayout());
     getConfigPanel().add(historyConfigBlock, BorderLayout.CENTER);
 
-    getConfigChartSplitPane().setDividerLocation(configDividerLocation);
-    getConfigChartSplitPane().setPreferredSize(dimension);
-    getConfigChartSplitPane().setMaximumSize(dimension);
+    getConfigChartSplitPane().setDividerLocation(historyConfigBlock.getPreferredSize().height);
+
+    SwingUtilities.invokeLater(() -> {
+      getConfigChartSplitPane().setDividerLocation(historyConfigBlock.getPreferredSize().height);
+      log.info("Breakdown config block: pref={}, actual={}, divider={}",
+               historyConfigBlock.getPreferredSize(),
+               historyConfigBlock.getSize(),
+               getConfigChartSplitPane().getDividerLocation());
+    });
   }
 
   private JLabel getBoldLabel(String text) {
@@ -96,7 +92,7 @@ public class PHChartView extends BaseUnitView {
   public void setChartConfigState(boolean visible) {
     if (visible) {
       getConfigChartSplitPane().getTopComponent().setVisible(true);
-      getConfigChartSplitPane().setDividerLocation(configDividerLocation);
+      getConfigChartSplitPane().setDividerLocation(historyConfigBlock.getPreferredSize().height);
     } else {
       getConfigChartSplitPane().getTopComponent().setVisible(false);
       getConfigChartSplitPane().setDividerLocation(0);
@@ -107,6 +103,10 @@ public class PHChartView extends BaseUnitView {
 
   public void setDetailsButtonAction(ActionListener listener) {
     detailsButton.addActionListener(listener);
+  }
+
+  public void highlightDetailsButton() {
+    DetailsButtonHint.show(detailsButton);
   }
 
   private void syncButtonSize(JButton actionButton, JButton detailsButton) {

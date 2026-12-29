@@ -1,13 +1,12 @@
 package ru.dimension.ui.collector.collect;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.db.core.DStore;
 import ru.dimension.db.model.profile.CProfile;
-import ru.dimension.db.model.profile.cstype.CType;
 import ru.dimension.ui.collector.OsLoader;
+import ru.dimension.ui.collector.collect.utils.RowUtil;
 import ru.dimension.ui.collector.collect.common.OsProtocol;
 import ru.dimension.ui.collector.collect.os.LocalOsMetricsSource;
 import ru.dimension.ui.collector.collect.os.OsMetricsSource;
@@ -29,6 +28,7 @@ public class OsCollect extends AbstractCollect implements OsLoader {
 
   private volatile OsMetricsSource source;
   private volatile boolean closed;
+  private int consecutiveErrors = 0;
 
   public OsCollect(ProfileTaskQueryKey profileTaskQueryKey,
                    ConnectionInfo connectionInfo,
@@ -49,12 +49,43 @@ public class OsCollect extends AbstractCollect implements OsLoader {
     long startTime = System.currentTimeMillis();
 
     try {
+      if (closed) {
+        return;
+      }
+      OsMetricsSource source = getSource();
+      if (source.isWarmUp()) {
+        try {
+          source.sample(startTime);
+          consecutiveErrors = 0;
+        } catch (Exception | LinkageError e) {
+          if (consecutiveErrors == 0) {
+            log.warn("OS collect warm-up sample failed for {}", tableInfo.getTableName(), e);
+          } else if (consecutiveErrors == 10) {
+            log.warn("OS collect warm-up sample failed for {} (10 consecutive failures, suppressing stacktrace)", tableInfo.getTableName());
+          }
+          consecutiveErrors++;
+          if (consecutiveErrors >= 3) {
+            resetSource();
+          }
+        }
+        return;
+      }
+
       dStore.putDataDirect(tableInfo.getTableName(), collectValues(startTime));
-    } catch (Exception e) {
-      log.catching(e);
-      resetSource();
-    } finally {
+      consecutiveErrors = 0;
+      markCollectSuccess();
       sqlQueryState.setLastTimestamp(profileTaskQueryKey, startTime);
+    } catch (Exception | LinkageError e) {
+      markCollectFailure("OS collect failed: " + e);
+      if (consecutiveErrors == 0) {
+        log.error("OS collect failed for {}", tableInfo.getTableName(), e);
+      } else if (consecutiveErrors == 10) {
+        log.warn("OS collect failed for {} (10 consecutive failures, suppressing stacktrace)", tableInfo.getTableName());
+      }
+      consecutiveErrors++;
+      if (consecutiveErrors >= 3) {
+        resetSource();
+      }
     }
   }
 
@@ -63,6 +94,7 @@ public class OsCollect extends AbstractCollect implements OsLoader {
     return CollectorConstants.PROTOCOL_OS;
   }
 
+  @Override
   public void close() {
     closed = true;
     resetSource();
@@ -71,18 +103,15 @@ public class OsCollect extends AbstractCollect implements OsLoader {
   private List<List<Object>> collectValues(long startTime)
       throws Exception {
     Map<String, Object> values = getSource().sample(startTime);
+    return RowUtil.toRow(values, tableInfo.getCProfiles());
+  }
 
-    List<CProfile> cProfiles = tableInfo.getCProfiles();
-    List<List<Object>> data = new ArrayList<>(cProfiles.size());
-    for (CProfile cProfile : cProfiles) {
-      Object value = values.get(cProfile.getColName());
-      if (value == null) {
-        value = CType.STRING.equals(cProfile.getCsType().getCType()) ? "" : 0;
-      }
-      data.add(addValue(value));
-    }
-
-    return data;
+  private String getTimestampColumn(TableInfo tableInfo) {
+    return tableInfo.getCProfiles().stream()
+        .filter(cProfile -> cProfile.getCsType().isTimeStamp())
+        .map(CProfile::getColName)
+        .findFirst()
+        .orElse(COLUMN_TIMESTAMP);
   }
 
   private OsMetricsSource getSource() {
@@ -105,7 +134,7 @@ public class OsCollect extends AbstractCollect implements OsLoader {
 
   private OsMetricsSource createSource() {
     if (osProtocol.isLocal()) {
-      return new LocalOsMetricsSource();
+      return new LocalOsMetricsSource(getTimestampColumn(tableInfo));
     }
 
     throw new IllegalStateException("Remote OS collection is not available yet: " + tableInfo.getTableName());
@@ -121,11 +150,5 @@ public class OsCollect extends AbstractCollect implements OsLoader {
     if (current != null) {
       current.close();
     }
-  }
-
-  private ArrayList<Object> addValue(Object value) {
-    ArrayList<Object> list = new ArrayList<>(1);
-    list.add(value);
-    return list;
   }
 }

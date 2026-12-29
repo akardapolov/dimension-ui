@@ -1,5 +1,6 @@
 package ru.dimension.ui.component.module.adhoc;
 
+import java.awt.Dimension;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import lombok.Getter;
@@ -22,12 +23,14 @@ import ru.dimension.ui.model.view.RangeHistory;
 
 @Log4j2
 public class AdHocChartModule extends JXTaskPane {
+
   private final AdHocChartModel model;
   @Getter
   private final AdHocChartView view;
   @Getter
   private final AdHocChartPresenter presenter;
   private final AdHocHistoryUnitView historyUnitView;
+  private int fillHeight = -1;
 
   public AdHocChartModule(AdHocKey adHocKey,
                           Metric metric,
@@ -50,6 +53,26 @@ public class AdHocChartModule extends JXTaskPane {
     return () -> PGHelper.cellXYRemainder(this, view.getPanel(), 1, false);
   }
 
+  public void setFillHeight(int height) {
+    if (fillHeight != height) {
+      fillHeight = height;
+      revalidate();
+    }
+  }
+
+  @Override
+  public Dimension getPreferredSize() {
+    Dimension preferred = super.getPreferredSize();
+    if (fillHeight > 0 && !isCollapsed()) {
+      return new Dimension(preferred.width, fillHeight);
+    }
+    return preferred;
+  }
+
+  public void applyDividersOnce() {
+    historyUnitView.applyChartDetailDivider();
+  }
+
   public void handleLegendChange(ChartLegendState chartLegendState) {
     presenter.handleLegendChange(ChartLegendState.SHOW.equals(chartLegendState));
   }
@@ -64,5 +87,6 @@ public class AdHocChartModule extends JXTaskPane {
 
   public void refreshAxisSettings() {
     this.presenter.refreshAxisSettings();
+    historyUnitView.applyHeightSettings();
   }
 }

@@ -3,6 +3,7 @@ package ru.dimension.ui.component.chart;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,7 +18,6 @@ import ru.dimension.db.model.output.BlockKeyTail;
 import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.ui.model.data.RangeBatchSize;
 import ru.dimension.ui.model.config.Metric;
-import ru.dimension.ui.model.chart.ChartType;
 import ru.dimension.ui.model.info.gui.ChartInfo;
 
 @Log4j2
@@ -69,7 +69,7 @@ public class ChartDataLoader implements HelperChart {
     this.isRealTime = isRealTime;
     this.topMapSelected = topMapSelected;
 
-    this.series = new LinkedHashSet<>();
+    this.series = Collections.synchronizedSet(new LinkedHashSet<>());
 
     RangeBatchSize rangeBatchSize = getRangeBatchSize(chartInfo, isRealTime);
     this.batchSize = rangeBatchSize.getBatchSize();
@@ -85,8 +85,30 @@ public class ChartDataLoader implements HelperChart {
     blockKeyTailsDeque.addAll(blockKeyTails);
   }
 
+  public void clearBlockKeyTailsDeque() {
+    blockKeyTailsDeque.clear();
+  }
+
+  public void reset(long newClientBegin) {
+    blockKeyTailsDeque.clear();
+    prevBatch = new ArrayList<>();
+    this.clientBegin = newClientBegin;
+  }
+
   public void loadDataFromDequeToChart(long beginRange,
                                        long endRange)
+      throws BeginEndWrongOrderException, SqlColMetadataException {
+    try {
+      doLoadDataFromDequeToChart(beginRange, endRange);
+    } catch (RuntimeException | BeginEndWrongOrderException | SqlColMetadataException e) {
+      blockKeyTailsDeque.clear();
+      prevBatch = new ArrayList<>();
+      throw e;
+    }
+  }
+
+  private void doLoadDataFromDequeToChart(long beginRange,
+                                          long endRange)
       throws BeginEndWrongOrderException, SqlColMetadataException {
 
     double k = getK(range, chartInfo);
@@ -317,51 +339,39 @@ public class ChartDataLoader implements HelperChart {
 
   private void fillEmptyChartLocal(long beginRange,
                                    long endRange) {
-    for (long dtBegin = beginRange + 1; dtBegin <= endRange; dtBegin += Math.round(range)) {
-      long dtEnd = dtBegin + Math.round(range) - 1;
-      fillEmptyChart(dtBegin, dtEnd);
+    long step = Math.max(1L, Math.round(range));
+    for (long dtBegin = beginRange + 1; dtBegin <= endRange; dtBegin += step) {
+      long dtEnd = dtBegin + step - 1;
+      if (!fillEmptyChart(dtBegin, dtEnd)) {
+        return;
+      }
     }
   }
 
-  protected void fillEmptyChart(long beginRange,
-                                long endRange) {
-    if (ChartType.LINEAR.equals(metric.getChartType())) {
-      if (beginRange > endRange) {
-        try {
-          stackedChart.addSeriesValue(beginRange, 0.0, metric.getYAxis().getColName());
-        } catch (Exception exception) {
-          log.info(exception);
-        }
-      }
+  protected boolean fillEmptyChart(long beginRange,
+                                   long endRange) {
+    if (beginRange > endRange) {
+      return addZeroPoint(beginRange);
+    }
 
-      for (long x = beginRange; x <= endRange; x += Math.round(range)) {
-        try {
-          stackedChart.addSeriesValue(x, 0.0, metric.getYAxis().getColName());
-        } catch (Exception exception) {
-          log.info(exception);
-        }
-      }
-    } else {
-      if (beginRange > endRange) {
-        series.forEach(seriesName -> {
-          try {
-            stackedChart.addSeriesValue(beginRange, 0.0, seriesName);
-          } catch (Exception exception) {
-            log.info(exception);
-          }
-        });
-      }
-
-      for (long x = beginRange; x <= endRange; x += Math.round(range)) {
-        long finalX = x;
-        series.forEach(seriesName -> {
-          try {
-            stackedChart.addSeriesValue(finalX, 0.0, seriesName);
-          } catch (Exception exception) {
-            log.info(exception);
-          }
-        });
+    long step = Math.max(1L, Math.round(range));
+    for (long x = beginRange; x <= endRange; x += step) {
+      if (!addZeroPoint(x)) {
+        return false;
       }
     }
+    return true;
+  }
+
+  private boolean addZeroPoint(long x) {
+    for (String seriesName : new ArrayList<>(series)) {
+      try {
+        stackedChart.addSeriesValue(x, 0.0, seriesName);
+      } catch (Exception exception) {
+        log.error("addSeriesValue failed: x={}, series={}", x, seriesName, exception);
+        return false;
+      }
+    }
+    return true;
   }
 }

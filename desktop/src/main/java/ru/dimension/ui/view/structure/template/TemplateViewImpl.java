@@ -25,16 +25,19 @@ import ru.dimension.ui.view.structure.TemplateView;
 @Singleton
 public class TemplateViewImpl extends JDialog implements TemplateView {
 
+  private static final int CATALOG_DIVIDER_LOCATION = 280;
+
   private final TemplateCatalogPanel catalogPanel;
+  private final JSplitPane mainSplit;
 
   @Inject
   public TemplateViewImpl(@Named("templateCatalogPanel") TemplateCatalogPanel catalogPanel,
                           @Named("templateDetailsPanel") TemplateDetailsPanel detailsPanel) {
     this.catalogPanel = catalogPanel;
-
-    JSplitPane mainSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, catalogPanel, detailsPanel);
-    mainSplit.setDividerLocation(280);
-    mainSplit.setBorder(null);
+    this.mainSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, catalogPanel, detailsPanel);
+    this.mainSplit.setResizeWeight(0);
+    this.mainSplit.setBorder(null);
+    catalogPanel.setMinimumSize(new Dimension(220, 0));
 
     setLayout(new BorderLayout());
     add(mainSplit, BorderLayout.CENTER);
@@ -69,6 +72,7 @@ public class TemplateViewImpl extends JDialog implements TemplateView {
                 Toolkit.getDefaultToolkit().getScreenSize().height / 2 - getHeight() / 2);
     if (visible) {
       setVisible(true);
+      SwingUtilities.invokeLater(() -> mainSplit.setDividerLocation(CATALOG_DIVIDER_LOCATION));
       requestActivation();
     } else {
       setVisible(false);

@@ -84,6 +84,11 @@ public class PRChartModule extends JXTaskPane implements IRealTimePreviewChart {
     }
   }
 
+  public void dispose() {
+    presenter.dispose();
+    executor.shutdownNow();
+  }
+
   public void handleLegendChange(ChartLegendState chartLegendState) {
     presenter.handleLegendChange(ChartLegendState.SHOW.equals(chartLegendState));
   }
@@ -110,6 +115,7 @@ public class PRChartModule extends JXTaskPane implements IRealTimePreviewChart {
 
   public void refreshAxisSettings() {
     this.presenter.refreshAxisSettings();
+    view.applyHeightSettings();
   }
 
   @Override

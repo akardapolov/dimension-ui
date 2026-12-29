@@ -85,6 +85,12 @@ public class ReportChartPresenter extends BaseUnitPresenter<ReportChartView>
   @Override
   protected void updateChartInternal(Map<String, Color> seriesColorMap,
                                      Map<CProfile, LinkedHashSet<String>> topMapSelected) {
+    updateChartInternal(seriesColorMap, topMapSelected, false);
+  }
+
+  private void updateChartInternal(Map<String, Color> seriesColorMap,
+                                   Map<CProfile, LinkedHashSet<String>> topMapSelected,
+                                   boolean preserveFilterPanel) {
     SwingTaskRunner.runWithProgress(
         view.getHistoryChartPanel(),
         executor,
@@ -97,6 +103,7 @@ public class ReportChartPresenter extends BaseUnitPresenter<ReportChartView>
           view.getHistoryChartDetailSplitPane().revalidate();
           view.getHistoryChartDetailSplitPane().repaint();
 
+          disposeChart();
           chart = createChartInstance(topMapSelected);
 
           if (seriesColorMap != null) {
@@ -108,21 +115,21 @@ public class ReportChartPresenter extends BaseUnitPresenter<ReportChartView>
 
           if (seriesColorMap != null && topMapSelected != null) {
             Map<String, Color> filterSeriesColorMap = getFilterSeriesColorMap(metric, seriesColorMap, topMapSelected);
-            detail = buildDetail(chart, filterSeriesColorMap, SeriesType.CUSTOM, topMapSelected, true);
+            detail = buildDetail(chart, filterSeriesColorMap, SeriesType.CUSTOM, topMapSelected);
           } else {
             SeriesType seriesTypeChart = chart.getSeriesType();
             if (SeriesType.COMMON.equals(seriesTypeChart)) {
-              detail = buildDetail(chart, null, SeriesType.COMMON, null, true);
+              detail = buildDetail(chart, null, SeriesType.COMMON, null);
             } else {
               HistorySCP historySCP = (HistorySCP) chart;
-              detail = buildDetail(chart, chart.getSeriesColorMap(), SeriesType.CUSTOM, historySCP.getTopMapSelected(), true);
+              detail = buildDetail(chart, chart.getSeriesColorMap(), SeriesType.CUSTOM, historySCP.getTopMapSelected());
             }
           }
 
           ChartRange chartRange = getChartRange(chart.getConfig().getChartInfo());
           view.getHistoryFilterPanel().setDataSource(model.getDStore(), metric, chartRange.getBegin(), chartRange.getEnd());
 
-          if (seriesColorMap == null) {
+          if (seriesColorMap == null && !preserveFilterPanel) {
             view.getHistoryFilterPanel().clearFilterPanel();
           }
           view.getHistoryFilterPanel().setSeriesColorMap(chart.getSeriesColorMap());
@@ -358,7 +365,11 @@ public class ReportChartPresenter extends BaseUnitPresenter<ReportChartView>
     Map<String, Color> seriesColorMap = message.parameters().get("seriesColorMap");
 
     if (Panel.HISTORY.equals(panel)) {
-      handleFilterChange(topMapSelected, seriesColorMap);
+      if (!view.getHistoryFilterPanel().hasActiveFilters()) {
+        updateChartInternal(null, null, true);
+      } else {
+        handleFilterChange(topMapSelected, seriesColorMap);
+      }
     }
   }
 }

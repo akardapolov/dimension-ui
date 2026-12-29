@@ -271,7 +271,6 @@ public class ModelPresenter {
     updateCache(currentKey, metric, isAdded);
     sendChartMessage(isAdded, currentKey, metric);
   }
-
   private boolean validateInteraction() {
     if (currentKey == null) return false;
 
@@ -326,6 +325,7 @@ public class ModelPresenter {
                            .action(add ? Action.ADD_CHART : Action.REMOVE_CHART)
                            .parameter("key", key)
                            .parameter("metric", metric)
+                           .parameter("batch", view.isPickAllInProgress())
                            .build());
   }
 

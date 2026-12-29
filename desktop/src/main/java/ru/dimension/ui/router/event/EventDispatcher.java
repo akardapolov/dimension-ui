@@ -33,6 +33,11 @@ public interface EventDispatcher extends ToolbarListener, ConfigListener, Templa
   void addCollectStartStopZoomListener(ProfileTaskQueryKey profileTaskQueryKey,
                                        CollectStartStopListener collectStartStopListener);
 
+  void addCollectStartStopBreakdownListener(ProfileTaskQueryKey profileTaskQueryKey,
+                                            CollectStartStopListener collectStartStopListener);
+
+  void removeCollectStartStopBreakdownListener(ProfileTaskQueryKey profileTaskQueryKey);
+
   void clearListenerWorkspaceByKey(ProfileTaskQueryKey profileTaskQueryKey);
   <T> void clearListenerPreviewByClass(Class<T> genericClass);
 

@@ -608,7 +608,6 @@ public class GUIHelper {
     return switch (panel) {
       case REALTIME -> "Real-time";
       case HISTORY -> "History";
-      case INSIGHT -> "Insight";
       default -> "";
     };
   }

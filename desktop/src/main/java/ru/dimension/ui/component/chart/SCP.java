@@ -2,14 +2,25 @@ package ru.dimension.ui.component.chart;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.lang.reflect.InvocationTargetException;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import jakarta.inject.Inject;
+import java.awt.Component;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.log4j.Log4j2;
@@ -23,7 +34,9 @@ import ru.dimension.db.model.output.StackedColumn;
 import ru.dimension.di.ServiceLocator;
 import ru.dimension.ui.component.chart.holder.DetailAndAnalyzeHolder;
 import ru.dimension.ui.exception.NotFoundException;
+import ru.dimension.ui.exception.SeriesExceedException;
 import ru.dimension.ui.helper.ColorHelper;
+import ru.dimension.ui.helper.ProgressBarHelper;
 import ru.dimension.ui.laf.LaF;
 import ru.dimension.ui.laf.LafColorGroup;
 import ru.dimension.ui.manager.ConfigurationManager;
@@ -52,16 +65,44 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
 
   protected Set<String> series;
 
+  protected SeriesSelectionPanel seriesSelectionPanel;
+
+  protected boolean seriesTableLegendVisible = true;
+
   @Setter
   protected SqlQueryState sqlQueryState;
   @Setter
   protected DStore dStore;
   @Getter
-  protected SeriesType seriesType = SeriesType.COMMON;
+  protected volatile SeriesType seriesType = SeriesType.COMMON;
 
   protected DetailAndAnalyzeHolder detailAndAnalyzeHolder;
 
   private final ColorHelper colorHelper;
+
+  private static final AtomicInteger THREAD_SEQ = new AtomicInteger();
+
+  protected static final String MSG_NO_SERIES =
+      "<html><center>No series selected.<br>Check at least one series in the table.</center></html>";
+
+  protected final ExecutorService executorService = createSeriesExecutor();
+
+  private static ExecutorService createSeriesExecutor() {
+    ThreadPoolExecutor executor = new ThreadPoolExecutor(
+        1, 1, 30, TimeUnit.SECONDS,
+        new LinkedBlockingQueue<>(),
+        r -> {
+          Thread t = new Thread(r, "scp-series-" + THREAD_SEQ.incrementAndGet());
+          t.setDaemon(true);
+          return t;
+        });
+    executor.allowCoreThreadTimeOut(true);
+    return executor;
+  }
+
+  public void dispose() {
+    executorService.shutdownNow();
+  }
 
   public SCP(ChartConfig config,
              ProfileTaskQueryKey profileTaskQueryKey) {
@@ -73,7 +114,7 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
       throw new NotFoundException("Column storage type undefined: " + config.getMetric().getYAxis());
     }
 
-    this.series = new LinkedHashSet<>();
+    this.series = Collections.synchronizedSet(new LinkedHashSet<>());
 
     this.colorHelper = ServiceLocator.get(ColorHelper.class);
 
@@ -85,6 +126,7 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
     this.stackedChart = new StackedChart(getChartPanel(this.chartDataset), colorHelper);
     this.stackedChart.setLegendFontSize(config.getLegendFontSize());
     this.stackedChart.setSelectionWheelEnabled(config.isSelectionWheelEnabled());
+    this.stackedChart.setSelectionEnabled(config.isSelectionEnabled());
 
     this.chartUISettings = loadChartUISettings();
     this.stackedChart.setLegendFixedWidth(this.chartUISettings.getLegendFixedWidth());
@@ -162,6 +204,18 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
     this.stackedChart.refreshSeriesColors(profileTaskQueryKey.getColorProfileName());
   }
 
+  public void pinSeriesHighlight(String seriesKey) {
+    if (seriesKey == null || seriesKey.isEmpty()) {
+      this.stackedChart.unpinSeries();
+    } else {
+      this.stackedChart.pinSeries(seriesKey);
+    }
+  }
+
+  public void unpinSeriesHighlight() {
+    this.stackedChart.unpinSeries();
+  }
+
   protected void initializeGUI() {
     this.setLayout(new BorderLayout());
     this.add(stackedChart.getChartPanel(), BorderLayout.CENTER);
@@ -180,20 +234,6 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
   }
 
   protected void fillSeriesAnalyze(List<StackedColumn> sColumnList) {
-    boolean hasPercentile = sColumnList.stream()
-        .anyMatch(c -> c.getKeyPercentile() != null
-            && !c.getKeyPercentile().isEmpty());
-
-    if (hasPercentile) {
-      sColumnList.stream()
-          .map(StackedColumn::getKeyPercentile)
-          .filter(Objects::nonNull)
-          .map(Map::keySet)
-          .flatMap(Collection::stream)
-          .forEach(series::add);
-      return;
-    }
-
     if (GroupFunction.COUNT.equals(config.getMetric().getGroupFunction())) {
       sColumnList.stream()
           .map(StackedColumn::getKeyCount)
@@ -279,9 +319,22 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
     }
   }
 
+  public void setSeriesTableLegendVisible(boolean legendVisible) {
+    this.seriesTableLegendVisible = legendVisible;
+    if (seriesSelectionPanel != null) {
+      seriesSelectionPanel.setLegendVisible(legendVisible);
+    }
+  }
+
   public void setRangeAxisVisible(boolean visible) {
     if (this.stackedChart != null) {
       this.stackedChart.setRangeAxisVisible(visible);
+    }
+  }
+
+  public void setMouseWheelEnabled(boolean enabled) {
+    if (this.stackedChart != null) {
+      this.stackedChart.setMouseWheelEnabled(enabled);
     }
   }
 
@@ -297,6 +350,30 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
     stackedChart.setNotifyPlot(true);
   }
 
+  protected void runOnEdt(Runnable runnable) {
+    if (SwingUtilities.isEventDispatchThread()) {
+      runnable.run();
+      return;
+    }
+
+    try {
+      SwingUtilities.invokeAndWait(runnable);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new RuntimeException(e);
+    } catch (InvocationTargetException e) {
+      Throwable cause = e.getCause();
+
+      if (cause instanceof RuntimeException runtimeException) {
+        throw runtimeException;
+      }
+      if (cause instanceof Error error) {
+        throw error;
+      }
+      throw new RuntimeException(cause);
+    }
+  }
+
   public void clearSeriesColor() {
     this.stackedChart.clearSeriesColor();
   }
@@ -304,4 +381,106 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
   public void setHolderDetailsAndAnalyze(DetailAndAnalyzeHolder detailAndAnalyzeHolder) {
     this.detailAndAnalyzeHolder = detailAndAnalyzeHolder;
   }
+
+  public void setOnSelectionAttempt(Runnable selectionAttemptHandler) {
+    if (this.stackedChart != null) {
+      this.stackedChart.setSelectionAttemptHandler(selectionAttemptHandler);
+    }
+  }
+
+  protected void runAction(String seriesName) {
+    if (executorService.isShutdown()) {
+      return;
+    }
+
+    executorService.submit(this::applySeriesSelection);
+  }
+
+  protected void applySeriesSelection() {
+    try {
+      Set<String> target = readSelection();
+      if (target.equals(new HashSet<>(series))) {
+        return;
+      }
+      try {
+        seriesSelectionPanel.setBlockRunAction(true);
+        seriesSelectionPanel.getJxTable().setEnabled(false);
+        onApplySelectionStart();
+
+        if (target.isEmpty()) {
+          applyEmptySelection();
+          showMessage(MSG_NO_SERIES);
+          return;
+        }
+
+        showProgressBar();
+        while (!target.equals(new HashSet<>(series))) {
+          applySelection(target);
+          target = readSelection();
+        }
+        showChart();
+      } finally {
+        seriesSelectionPanel.setBlockRunAction(false);
+        seriesSelectionPanel.getJxTable().setEnabled(true);
+        onApplySelectionFinish();
+      }
+    } catch (Exception e) {
+      log.error("Error applying series selection", e);
+      showMessage(getErrorMessage(e));
+    }
+  }
+
+  protected void applyEmptySelection() {
+    clearSeriesColor();
+    series.clear();
+    chartDataset.clear();
+    if (detailAndAnalyzeHolder != null) {
+      detailAndAnalyzeHolder.detailAction().cleanMainPanel();
+    }
+  }
+
+  protected void onApplySelectionStart() {
+  }
+
+  protected void onApplySelectionFinish() {
+  }
+
+  protected Set<String> readSelection() {
+    return new HashSet<>(seriesSelectionPanel.getCheckBoxSelected());
+  }
+
+  protected void showProgressBar() {
+    SwingUtilities.invokeLater(() -> showCenter(ProgressBarHelper.createProgressBar("Loading, please wait...")));
+  }
+
+  protected void showChart() {
+    SwingUtilities.invokeLater(() -> showCenter(stackedChart.getChartPanel()));
+  }
+
+  protected void showMessage(String message) {
+    SwingUtilities.invokeLater(() -> showCenter(new JLabel(message, SwingConstants.CENTER)));
+  }
+
+  private void showCenter(Component component) {
+    if (!(getLayout() instanceof BorderLayout layout)) {
+      return;
+    }
+    Component center = layout.getLayoutComponent(BorderLayout.CENTER);
+    if (center != null) {
+      remove(center);
+    }
+    add(component, BorderLayout.CENTER);
+    revalidate();
+    repaint();
+  }
+
+  protected String getErrorMessage(Exception e) {
+    if (e instanceof SeriesExceedException) {
+      return "<html><center>Too many series for a stacked chart (limit: " + THRESHOLD_SERIES
+          + ").<br>Uncheck some series.</center></html>";
+    }
+    return "<html><center>Cannot load data for the selected series. See log for details.</center></html>";
+  }
+
+  protected abstract void applySelection(Set<String> newSelection);
 }

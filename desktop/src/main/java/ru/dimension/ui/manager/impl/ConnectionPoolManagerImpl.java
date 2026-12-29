@@ -57,7 +57,7 @@ public class ConnectionPoolManagerImpl implements ConnectionPoolManager {
       basicDataSource.setUsername(connectionInfo.getUserName());
       basicDataSource.setPassword(encryptDecrypt.decrypt(connectionInfo.getPassword()));
       basicDataSource.setInitialSize(0);
-      basicDataSource.setMaxTotal(20);
+      basicDataSource.setMaxTotal(100);
       basicDataSource.setMaxWaitMillis(TimeUnit.SECONDS.toMillis(5));
 
       if (connectionInfo.getDriver().contains("clickhouse")) {
@@ -107,7 +107,7 @@ public class ConnectionPoolManagerImpl implements ConnectionPoolManager {
   @Override
   public Connection getConnection(ConnectionInfo connectionInfo, ProfileTaskQueryKey profileTaskQueryKey) throws SQLException {
     if (connectionInfo == null || connectionInfo.getId() <= 0) {
-      throw new IllegalArgumentException("ConnectionInfo cannot be null");
+      throw new IllegalArgumentException("Invalid ConnectionInfo: " + connectionInfo);
     }
 
     Map<ProfileTaskQueryKey, Connection> taskConnections =
@@ -115,12 +115,24 @@ public class ConnectionPoolManagerImpl implements ConnectionPoolManager {
 
     synchronized (taskConnections) {
       Connection connection = taskConnections.get(profileTaskQueryKey);
-      if (connection == null || connection.isClosed()) {
+      if (connection == null || !isValid(connection)) {
         closeConnectionSafely(connection, connectionInfo.getId());
         connection = getDatasource(connectionInfo).getConnection();
         taskConnections.put(profileTaskQueryKey, connection);
       }
       return connection;
+    }
+  }
+
+  private boolean isValid(Connection connection) {
+    try {
+      if (connection.isClosed()) {
+        return false;
+      }
+      return connection.isValid(2);
+    } catch (SQLException e) {
+      log.warn("Connection validity check failed, will reopen: {}", e.getMessage());
+      return false;
     }
   }
 

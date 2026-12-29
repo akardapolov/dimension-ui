@@ -24,6 +24,7 @@ import ru.dimension.ui.model.info.QueryInfo;
 import ru.dimension.ui.model.info.TableInfo;
 import ru.dimension.ui.model.info.TaskInfo;
 import ru.dimension.ui.model.parse.ParseType;
+import ru.dimension.ui.security.EncryptDecrypt;
 import ru.dimension.ui.state.SqlQueryState;
 import ru.dimension.ui.state.impl.SqlQueryStateImpl;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
@@ -40,7 +41,7 @@ public class HttpCollectTest extends AbstractDirectTest implements HttpLoader {
     sProfile.setCompression(true);
 
     // Fill SProfile
-    fillSProfileFromResponse(parser, response, sProfile);
+    fillSProfileFromResponse(parser, response, ParseType.PROMETHEUS, sProfile);
 
     // Load metadata for backend
     loadMetadataForTable(sProfile);
@@ -69,6 +70,7 @@ public class HttpCollectTest extends AbstractDirectTest implements HttpLoader {
     sqlQueryState.initializeLastTimestamp(profileTaskQueryKey, System.currentTimeMillis());
 
     HttpResponseFetcher httpResponseFetcher = new HttpResponseFetcherImpl();
+    EncryptDecrypt encryptDecrypt = new EncryptDecrypt();
 
     HttpCollect httpCollect = new HttpCollect(profileTaskQueryKey,
                                               taskInfo,
@@ -77,6 +79,8 @@ public class HttpCollectTest extends AbstractDirectTest implements HttpLoader {
                                               tableInfo,
                                               sqlQueryState,
                                               httpResponseFetcher,
+                                              encryptDecrypt,
+                                              parser,
                                               dStore);
 
     httpCollect.collect();

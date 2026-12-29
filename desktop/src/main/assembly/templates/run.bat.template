@@ -1,6 +1,6 @@
 SET JAVA_HOME=C:\PROGRAM FILES\JAVA\jdk-25
 SET JAVA_EXE="%JAVA_HOME%\bin\java.exe"
 chcp 65001
-%JAVA_EXE% -Xmx2024m -DLaF=dark -Dfile.encoding=UTF8 -jar ${project.build.finalName}-app.jar
+%JAVA_EXE% -Xmx2024m -XX:-OmitStackTraceInFastThrow -DLaF=dark -Dfile.encoding=UTF8 -jar ${project.build.finalName}-app.jar
 
 pause

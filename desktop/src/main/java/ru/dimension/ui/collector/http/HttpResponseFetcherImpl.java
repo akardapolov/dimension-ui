@@ -1,43 +1,37 @@
 package ru.dimension.ui.collector.http;
 
-import static javax.servlet.http.HttpServletRequest.BASIC_AUTH;
 import static org.apache.hc.client5.http.auth.StandardAuthScheme.BASIC;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.SocketTimeoutException;
+import java.net.URISyntaxException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import lombok.extern.log4j.Log4j2;
 import org.apache.hc.client5.http.ClientProtocolException;
-import org.apache.hc.client5.http.auth.AuthCache;
-import org.apache.hc.client5.http.auth.AuthScope;
-import org.apache.hc.client5.http.auth.UsernamePasswordCredentials;
-import org.apache.hc.client5.http.impl.auth.BasicAuthCache;
-import org.apache.hc.client5.http.impl.auth.BasicCredentialsProvider;
-import org.apache.hc.client5.http.impl.auth.DigestScheme;
-import org.apache.hc.client5.http.protocol.HttpClientContext;
-import org.apache.hc.client5.http.utils.Base64;
 import org.apache.hc.core5.http.ClassicHttpRequest;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.HttpHeaders;
 import org.apache.hc.core5.http.HttpHost;
 import org.apache.hc.core5.http.HttpStatus;
-import org.apache.hc.core5.http.io.entity.EntityUtils;
+import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.io.entity.StringEntity;
 import org.apache.hc.core5.http.io.support.ClassicRequestBuilder;
-import org.apache.hc.core5.http.protocol.HttpContext;
+import org.apache.hc.core5.net.URIBuilder;
 import ru.dimension.ui.collector.collect.CollectorConstants;
 import ru.dimension.ui.collector.collect.common.CommonHttpClient;
 import ru.dimension.ui.collector.collect.common.HttpProtocol;
-import ru.dimension.ui.collector.collect.utils.CollectUtil;
 import ru.dimension.ui.collector.collect.utils.CommonUtil;
 import ru.dimension.ui.collector.collect.utils.IpDomainUtil;
 
@@ -45,57 +39,90 @@ import ru.dimension.ui.collector.collect.utils.IpDomainUtil;
 @Singleton
 public class HttpResponseFetcherImpl implements HttpResponseFetcher {
 
-  static Set<Integer> defaultSuccessStatusCodes = Stream.of(
+  private static final Set<Integer> defaultSuccessStatusCodes = Stream.of(
       HttpStatus.SC_OK,
       HttpStatus.SC_CREATED,
-      HttpStatus.SC_ACCEPTED,
-      HttpStatus.SC_MULTIPLE_CHOICES,
-      HttpStatus.SC_MOVED_PERMANENTLY,
-      HttpStatus.SC_MOVED_TEMPORARILY
+      HttpStatus.SC_ACCEPTED
   ).collect(Collectors.toSet());
+
+  private static final long MAX_RESPONSE_BODY_SIZE = 1024L * 1024L * 10;
+
+  private static final String USER_AGENT = "DimensionUICollector/" + resolveVersion();
+
+  private static final Set<String> warnedPlainHttpAuth = ConcurrentHashMap.newKeySet();
+
+  private static String resolveVersion() {
+    Package pkg = HttpResponseFetcherImpl.class.getPackage();
+    if (pkg != null) {
+      String version = pkg.getSpecificationVersion() != null ? pkg.getSpecificationVersion() : pkg.getImplementationVersion();
+      if (version != null && !version.isBlank()) {
+        return version;
+      }
+    }
+    return "unknown";
+  }
 
   @Inject
   public HttpResponseFetcherImpl() {
   }
 
   @Override
-  public String fetchResponse(HttpProtocol httpProtocol) {
-    HttpContext httpContext = createHttpContext(httpProtocol);
-
+  public String fetchResponse(HttpProtocol httpProtocol) throws IOException {
     ClassicHttpRequest request = createHttpRequest(httpProtocol);
-    if (request == null) {
-      log.error("HTTP request is null (could not be built)");
-      return "";
-    }
 
     HttpHost target = new HttpHost(request.getScheme(), request.getAuthority());
 
-    try (ClassicHttpResponse response = CommonHttpClient.getHttpClient().executeOpen(target, request, httpContext)) {
+    try (ClassicHttpResponse response = CommonHttpClient.getHttpClient().executeOpen(target, request, null)) {
       int statusCode = response.getCode();
       log.debug("http response status: {}", statusCode);
 
       if (!checkSuccessInvoke(httpProtocol, statusCode)) {
-        log.error("StatusCode {}", statusCode);
-        return "";
+        throw new IOException("Unsupported status code: " + statusCode);
       }
 
       if (response.getEntity() == null) {
-        log.error("HTTP response has no entity (status {})", statusCode);
-        return "";
+        throw new IOException("HTTP response has no entity (status " + statusCode + ")");
       }
 
-      return EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
-    } catch (ClientProtocolException e1) {
-      log.error("Client Protocol Exception: {}, Message: {}", e1.getClass().getSimpleName(), CommonUtil.getMessageFromThrowable(e1));
-    } catch (SocketTimeoutException e2) {
-      log.error("Socket Timeout: {}, Message: {}", e2.getClass().getSimpleName(), CommonUtil.getMessageFromThrowable(e2));
-    } catch (IOException e4) {
-      log.error("IO Exception: {}, Message: {}", e4.getClass().getSimpleName(), CommonUtil.getMessageFromThrowable(e4));
-    } catch (Exception e) {
-      log.error("Unexpected Exception: {}, Message: {}", e.getClass().getSimpleName(), CommonUtil.getMessageFromThrowable(e), e);
-    }
+      InputStream entity = response.getEntity().getContent();
+      if (entity == null) {
+        throw new IOException("HTTP response entity stream is null (status " + statusCode + ")");
+      }
 
-    return "";
+      byte[] body = entity.readNBytes((int) MAX_RESPONSE_BODY_SIZE + 1);
+      if (body.length > MAX_RESPONSE_BODY_SIZE) {
+        throw new IOException("HTTP response body exceeds maximum size of " + MAX_RESPONSE_BODY_SIZE + " bytes");
+      }
+
+      Charset charset = getCharset(response);
+      return new String(body, charset);
+    } catch (ClientProtocolException e1) {
+      log.debug("Client Protocol Exception: {}", e1.getMessage());
+      throw new IOException("Client protocol error: " + CommonUtil.getMessageFromThrowable(e1), e1);
+    } catch (SocketTimeoutException e2) {
+      log.debug("Socket Timeout: {}", e2.getMessage());
+      throw new IOException("Socket timeout: " + CommonUtil.getMessageFromThrowable(e2), e2);
+    } catch (IOException e4) {
+      log.debug("IO Exception: {}", e4.getMessage());
+      throw e4;
+    } catch (Exception e) {
+      log.debug("Unexpected Exception: {}", e.getMessage());
+      throw new IOException("Unexpected error during HTTP fetch: " + CommonUtil.getMessageFromThrowable(e), e);
+    }
+  }
+
+  private Charset getCharset(ClassicHttpResponse response) {
+    HttpEntity entity = response.getEntity();
+    if (entity != null) {
+      try {
+        ContentType contentType = ContentType.parseLenient(entity.getContentType());
+        if (contentType != null && contentType.getCharset() != null) {
+          return contentType.getCharset();
+        }
+      } catch (RuntimeException ignored) {
+      }
+    }
+    return StandardCharsets.UTF_8;
   }
 
   private boolean checkSuccessInvoke(HttpProtocol httpProtocol, int statusCode) {
@@ -119,111 +146,81 @@ public class HttpResponseFetcherImpl implements HttpResponseFetcher {
     return successCodeSet.contains(statusCode);
   }
 
-  public HttpContext createHttpContext(HttpProtocol httpProtocol) {
-    HttpProtocol.Authorization auth = httpProtocol.getAuthorization();
-    if (auth != null && CollectorConstants.DIGEST_AUTH.equals(auth.getType())) {
-
-      if (!CommonUtil.isNullOrBlank(auth.getDigestAuthUsername())
-          && !CommonUtil.isNullOrBlank(auth.getDigestAuthPassword())) {
-
-        HttpClientContext clientContext = new HttpClientContext();
-
-        UsernamePasswordCredentials credentials =
-            new UsernamePasswordCredentials(auth.getDigestAuthUsername(), auth.getDigestAuthPassword().toCharArray());
-
-        int portNumber;
-        try {
-          portNumber = Integer.parseInt(httpProtocol.getPort());
-        } catch (NumberFormatException e) {
-          throw new IllegalArgumentException("Port must be a valid number", e);
-        }
-
-        AuthScope authScope = new AuthScope(httpProtocol.getHost(), portNumber);
-        BasicCredentialsProvider provider = new BasicCredentialsProvider();
-        provider.setCredentials(authScope, credentials);
-
-        AuthCache authCache = new BasicAuthCache();
-        authCache.put(new HttpHost(httpProtocol.getHost(), portNumber), new DigestScheme());
-        clientContext.setCredentialsProvider(provider);
-        clientContext.setAuthCache(authCache);
-        return clientContext;
-      }
+  private int resolvePort(HttpProtocol httpProtocol) {
+    if (httpProtocol.getPort() != null) {
+      return httpProtocol.getPort();
     }
-    return null;
+    return Boolean.parseBoolean(httpProtocol.getSsl()) ? 443 : 80;
   }
 
-  public ClassicHttpRequest createHttpRequest(HttpProtocol httpProtocol) {
-    String uri = CollectUtil.replaceUriSpecialChar(httpProtocol.getUrl());
-
-    if (IpDomainUtil.isHasSchema(httpProtocol.getHost())) {
-      uri = httpProtocol.getHost() + ":" + httpProtocol.getPort() + uri;
-    } else {
-      String ipAddressType = IpDomainUtil.checkIpAddressType(httpProtocol.getHost());
-      String baseUri = CollectorConstants.IPV6.equals(ipAddressType)
-          ? String.format("[%s]:%s%s", httpProtocol.getHost(), httpProtocol.getPort(), uri)
-          : String.format("%s:%s%s", httpProtocol.getHost(), httpProtocol.getPort(), uri);
-
-      boolean ssl = Boolean.parseBoolean(httpProtocol.getSsl());
-      uri = ssl ? CollectorConstants.HTTPS_HEADER + baseUri : CollectorConstants.HTTP_HEADER + baseUri;
-    }
+  public ClassicHttpRequest createHttpRequest(HttpProtocol httpProtocol) throws IOException {
+    String uri = httpProtocol.getUrl() != null ? httpProtocol.getUrl() : "/";
+    String fullUri = buildUri(httpProtocol, uri);
 
     ClassicRequestBuilder requestBuilder =
-        ClassicRequestBuilder.create(httpProtocol.getMethod().toUpperCase())
-            .setUri(uri);
+        ClassicRequestBuilder.create(resolveMethod(httpProtocol))
+            .setUri(fullUri);
 
-    // Parameters (FIX: add only if NOT blank)
-    Map<String, String> params = httpProtocol.getParams();
-    if (params != null) {
-      params.forEach((key, val) -> {
-        if (!CommonUtil.isNullOrBlank(val)) {
-          requestBuilder.addParameter(key, val);
-        }
-      });
-    }
-
-    requestBuilder.addHeader(HttpHeaders.CONNECTION, "keep-alive");
-    requestBuilder.addHeader(HttpHeaders.USER_AGENT, "Mozilla/5.0 ...");
+    requestBuilder.addHeader(HttpHeaders.USER_AGENT, USER_AGENT);
 
     Map<String, String> headers = httpProtocol.getHeaders();
+    boolean userSetAccept = false;
     if (headers != null) {
-      headers.forEach((key, val) -> {
+      for (Map.Entry<String, String> entry : headers.entrySet()) {
+        String key = entry.getKey();
+        String val = entry.getValue();
         if (!CommonUtil.isNullOrBlank(val)) {
-          requestBuilder.addHeader(
-              CollectUtil.replaceUriSpecialChar(key),
-              CollectUtil.replaceUriSpecialChar(val)
-          );
+          requestBuilder.addHeader(key, val);
+          if (HttpHeaders.ACCEPT.equalsIgnoreCase(key)) {
+            userSetAccept = true;
+          }
         }
-      });
+      }
     }
 
-    switch (httpProtocol.getParseType()) {
-      case CollectorConstants.PARSE_DEFAULT, CollectorConstants.PARSE_JSON_PATH ->
-          requestBuilder.addHeader(HttpHeaders.ACCEPT, "application/json");
-      case CollectorConstants.PARSE_XML_PATH ->
-          requestBuilder.addHeader(HttpHeaders.ACCEPT, "text/xml,application/xml");
-      default ->
-          requestBuilder.addHeader(HttpHeaders.ACCEPT, "*/*");
+    if (!userSetAccept) {
+      String parseType = Objects.requireNonNullElse(httpProtocol.getParseType(), "");
+      switch (parseType) {
+        case CollectorConstants.PARSE_DEFAULT, CollectorConstants.PARSE_JSON_PATH ->
+            requestBuilder.addHeader(HttpHeaders.ACCEPT, "application/json");
+        case CollectorConstants.PARSE_XML_PATH ->
+            requestBuilder.addHeader(HttpHeaders.ACCEPT, "text/xml,application/xml");
+        default ->
+            requestBuilder.addHeader(HttpHeaders.ACCEPT, "*/*");
+      }
     }
 
     HttpProtocol.Authorization authorization = httpProtocol.getAuthorization();
     if (authorization != null) {
       String authHeader = null;
 
-      switch (authorization.getType()) {
-        case CollectorConstants.BEARER_TOKEN -> {
-          if (!CommonUtil.isNullOrBlank(authorization.getBearerTokenToken())) {
-            authHeader = CollectorConstants.BEARER + " " + authorization.getBearerTokenToken();
+      if (authorization.getType() != null) {
+        switch (authorization.getType()) {
+          case CollectorConstants.BEARER_TOKEN -> {
+            if (!CommonUtil.isNullOrBlank(authorization.getBearerTokenToken())) {
+              authHeader = CollectorConstants.BEARER + " " + authorization.getBearerTokenToken();
+            }
           }
-        }
-        case BASIC_AUTH -> {
-          if (!CommonUtil.isNullOrBlank(authorization.getBasicAuthUsername())
-              && !CommonUtil.isNullOrBlank(authorization.getBasicAuthPassword())) {
-            String authStr = authorization.getBasicAuthUsername() + ":" + authorization.getBasicAuthPassword();
-            String encodedAuth = new String(Base64.encodeBase64(authStr.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
-            authHeader = BASIC + " " + encodedAuth;
+          case CollectorConstants.BASIC_AUTH -> {
+            if (!CommonUtil.isNullOrBlank(authorization.getBasicAuthUsername())
+                && !CommonUtil.isNullOrBlank(authorization.getBasicAuthPassword())) {
+              String authStr = authorization.getBasicAuthUsername() + ":" + authorization.getBasicAuthPassword();
+              String encodedAuth = new String(java.util.Base64.getEncoder().encode(authStr.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+              authHeader = BASIC + " " + encodedAuth;
+              if (!Boolean.parseBoolean(httpProtocol.getSsl())) {
+                String authKey = (httpProtocol.getHost() == null ? "" : httpProtocol.getHost())
+                    + ":" + httpProtocol.getPort()
+                    + ":" + (httpProtocol.getUrl() == null ? "" : httpProtocol.getUrl());
+                if (warnedPlainHttpAuth.add(authKey)) {
+                  log.warn("Basic auth is sent over plain http for {}, credentials are not encrypted", authKey);
+                }
+              }
+            } else {
+              log.warn("Basic auth: username or password is blank, authorization header not sent");
+            }
           }
+          default -> log.warn("Unsupported authorization type: {}", authorization.getType());
         }
-        default -> log.error("Unsupported authorization type: {}", authorization.getType());
       }
 
       if (!CommonUtil.isNullOrBlank(authHeader)) {
@@ -239,7 +236,47 @@ public class HttpResponseFetcherImpl implements HttpResponseFetcher {
       return requestBuilder.build();
     } catch (IllegalStateException e) {
       log.error("Could not build http request", e);
-      return null;
+      throw new IOException("Could not build http request", e);
     }
+  }
+
+  private String buildBaseUri(HttpProtocol httpProtocol, String path) {
+    int port = resolvePort(httpProtocol);
+    String host = httpProtocol.getHost();
+    boolean isIpv6 = IpDomainUtil.isIpv6(host);
+    return isIpv6 ? "[" + host + "]:" + port + path : host + ":" + port + path;
+  }
+
+  private String buildUri(HttpProtocol httpProtocol, String path) throws IOException {
+    String baseUri = buildBaseUri(httpProtocol, path);
+    boolean ssl = Boolean.parseBoolean(httpProtocol.getSsl());
+    String uri = ssl ? CollectorConstants.HTTPS_HEADER + baseUri : CollectorConstants.HTTP_HEADER + baseUri;
+
+    List<Map.Entry<String, String>> params = httpProtocol.getParams();
+    if (params != null && !params.isEmpty()) {
+      URIBuilder builder;
+      try {
+        builder = new URIBuilder(uri);
+      } catch (URISyntaxException e) {
+        throw new IOException("Invalid URI: " + uri, e);
+      }
+      for (Map.Entry<String, String> param : params) {
+        builder.addParameter(param.getKey(), param.getValue());
+      }
+      try {
+        uri = builder.build().toString();
+      } catch (URISyntaxException e) {
+        throw new IOException("Invalid URI: " + uri, e);
+      }
+    }
+    return uri;
+  }
+
+  private String resolveMethod(HttpProtocol httpProtocol) {
+    String method = httpProtocol.getMethod();
+    if (CommonUtil.isNullOrBlank(method)) {
+      return "GET";
+    }
+    return method.toUpperCase(java.util.Locale.ROOT);
   }
 }

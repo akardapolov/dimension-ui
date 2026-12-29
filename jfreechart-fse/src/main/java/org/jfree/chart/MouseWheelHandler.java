@@ -123,6 +123,7 @@ class MouseWheelHandler implements MouseWheelListener, Serializable {
         else if (plot instanceof PiePlot) {
             PiePlot pp = (PiePlot) plot;
             pp.handleMouseWheelRotation(e.getWheelRotation());
+            e.consume();
         }
     }
 
@@ -150,13 +151,19 @@ class MouseWheelHandler implements MouseWheelListener, Serializable {
         if (clicks < 0) {
             zf = 1.0 / zf;
         }
+        boolean zoomed = false;
         if (this.chartPanel.isDomainZoomable()) {
             zoomable.zoomDomainAxes(zf, pinfo, p, true);
+            zoomed = true;
         }
         if (this.chartPanel.isRangeZoomable()) {
             zoomable.zoomRangeAxes(zf, pinfo, p, true);
+            zoomed = true;
         }
         plot.setNotify(notifyState);  // this generates the change event too
+        if (zoomed) {
+            e.consume();
+        }
     }
 
 }

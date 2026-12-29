@@ -14,6 +14,8 @@ import java.awt.Paint;
 import java.awt.Shape;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelListener;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
@@ -105,6 +107,12 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
   @Setter
   private boolean selectionWheelEnabled = true;
 
+  @Setter
+  private boolean selectionEnabled = true;
+
+  @Setter
+  private Runnable selectionAttemptHandler;
+
   private static final int DEFAULT_LEGEND_FIXED_WIDTH = new ChartUISettings().getLegendFixedWidth();
 
   private int legendFixedWidth = DEFAULT_LEGEND_FIXED_WIDTH;
@@ -152,6 +160,8 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
 
   private volatile String hoveredSeriesKey = null;
 
+  private volatile String pinnedSeriesKey = null;
+
   private ChartUISettings lastSettings;
 
   public StackedChart(ChartPanel chartPanel,
@@ -180,10 +190,12 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
 
     this.dateAxis.setDateFormatOverride(new SimpleDateFormat("HH:mm"));
 
-    this.selectionHandler = new RectangularHeightRegionSelectionHandler();
-    this.selectionHandler.setDataset(this.chartDataset);
-    this.chartPanel.addMouseHandler(selectionHandler);
-    this.chartPanel.addMouseHandler(new MouseClickSelectionHandler());
+    if (selectionEnabled) {
+      this.selectionHandler = new RectangularHeightRegionSelectionHandler();
+      this.selectionHandler.setDataset(this.chartDataset);
+      this.chartPanel.addMouseHandler(selectionHandler);
+      this.chartPanel.addMouseHandler(new MouseClickSelectionHandler());
+    }
     this.chartPanel.removeMouseHandler(this.chartPanel.getZoomHandler());
 
     this.dExManager = new DatasetExtensionManager();
@@ -195,8 +207,12 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
     this.chartPanel.setSelectionManager(this.selectionManager);
     this.chartPanel.addComponentListener(new SelectionRefitListener());
 
-    if (selectionWheelEnabled) {
+    if (selectionWheelEnabled && selectionEnabled) {
       new SelectionWheelHandler(this.chartPanel);
+    }
+
+    if (!selectionEnabled) {
+      this.chartPanel.addMouseListener(new SelectionAttemptListener());
     }
 
     this.setLegendTitle();
@@ -204,6 +220,10 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
     this.chartPanel.setRangeZoomable(false);
 
     this.applyLegendFixedSize();
+  }
+
+  public void setMouseWheelEnabled(boolean enabled) {
+    this.chartPanel.setMouseWheelEnabled(enabled);
   }
 
   @Override
@@ -254,6 +274,7 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
     this.internalSeriesColor.clear();
     this.seriesIndexMap.clear();
     this.hoveredSeriesKey = null;
+    this.pinnedSeriesKey = null;
     this.legendScrollOffset = 0;
 
     this.chartDataset.clear();
@@ -270,6 +291,7 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
 
     this.stackedXYAreaRenderer3.clearSeriesPaints(true);
     this.stackedXYAreaRenderer3.clearSeriesStrokes(true);
+    this.pinnedSeriesKey = null;
 
     AtomicInteger newCounter = new AtomicInteger(0);
     Map<String, Color> refreshedColors = new ConcurrentHashMap<>();
@@ -780,6 +802,7 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
 
       if (scrollLegendBy(e.getWheelRotation() * LEGEND_SCROLL_ITEMS_PER_NOTCH)) {
         jFreeChart.fireChartChanged();
+        e.consume();
       }
     };
   }
@@ -795,17 +818,43 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
   }
 
   private void applySeriesPaints(String highlightedSeriesKey) {
+    String effectiveHighlight = pinnedSeriesKey != null ? pinnedSeriesKey : highlightedSeriesKey;
+    boolean pinned = pinnedSeriesKey != null;
+
     seriesIndexMap.forEach((name, idx) -> {
       Color base = internalSeriesColor.get(name);
       if (base == null) {
         return;
       }
-      Paint paint = highlightedSeriesKey != null && !name.equals(highlightedSeriesKey)
+      Paint paint = effectiveHighlight != null && !name.equals(effectiveHighlight)
           ? withAlpha(base, PLOT_DIMMED_ALPHA)
-          : base;
+          : pinned && name.equals(effectiveHighlight) ? base.brighter() : base;
       stackedXYAreaRenderer3.setSeriesPaint(idx, paint);
+
+      if (pinned && name.equals(pinnedSeriesKey)) {
+        stackedXYAreaRenderer3.setSeriesStroke(idx, new BasicStroke(
+            2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 10.0f, new float[]{6.0f, 4.0f}, 0.0f));
+      } else {
+        stackedXYAreaRenderer3.setSeriesStroke(idx, null);
+      }
     });
     chartPanel.repaint();
+  }
+
+  public void pinSeries(String seriesKey) {
+    this.pinnedSeriesKey = seriesKey;
+    applySeriesPaints(seriesKey);
+    if (jFreeChart != null) {
+      jFreeChart.fireChartChanged();
+    }
+  }
+
+  public void unpinSeries() {
+    this.pinnedSeriesKey = null;
+    applySeriesPaints(null);
+    if (jFreeChart != null) {
+      jFreeChart.fireChartChanged();
+    }
   }
 
   private static Color withAlpha(Color c, int alpha) {
@@ -1086,6 +1135,25 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
       if (hasSelectionSnapshot()) {
         restoreSelectionRegionAfterNextDraw();
       }
+    }
+  }
+
+  private class SelectionAttemptListener extends MouseAdapter {
+    private boolean pressInDataArea;
+
+    @Override
+    public void mousePressed(MouseEvent e) {
+      pressInDataArea = e.getButton() == MouseEvent.BUTTON1
+          && chartPanel.getScreenDataArea() != null
+          && chartPanel.getScreenDataArea().contains(e.getPoint());
+    }
+
+    @Override
+    public void mouseReleased(MouseEvent e) {
+      if (pressInDataArea && selectionAttemptHandler != null) {
+        selectionAttemptHandler.run();
+      }
+      pressInDataArea = false;
     }
   }
 }

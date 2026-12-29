@@ -13,6 +13,7 @@ import ru.dimension.ui.component.broker.MessageBroker.Module;
 import ru.dimension.ui.manager.ConfigurationManager;
 import ru.dimension.ui.model.config.ModelNavigationMode;
 import ru.dimension.ui.model.config.UISettings;
+import ru.dimension.ui.state.CollectHealthTracker;
 
 @Log4j2
 @Singleton
@@ -67,6 +68,13 @@ public class UISettingsPresenter {
       view.getChartSettingsPanel().setValueAbbreviation(settings.getChartSettings().isValueAbbreviation());
       view.getChartSettingsPanel().setValueAxisFixedSize(settings.getChartSettings().isValueAxisFixedSize());
       view.getChartSettingsPanel().setValueAxisFixedWidth(settings.getChartSettings().getValueAxisFixedWidth());
+      view.getChartSettingsPanel().setChartHeight(settings.getChartSettings().getChartHeight());
+      view.getChartSettingsPanel().setChartDetailSplitPercent(
+          settings.getChartSettings().getChartDetailSplitPercent());
+      view.getChartSettingsPanel().setCollectStatusRecoveryTicks(
+          settings.getChartSettings().getCollectStatusRecoveryTicks());
+      CollectHealthTracker.getInstance().setRecoveryTicks(
+          settings.getChartSettings().getCollectStatusRecoveryTicks());
       view.getNavigationSettingsPanel().setSelectedMode(Component.WORKSPACE, settings.getWorkspaceModelNavigationMode());
       view.getNavigationSettingsPanel().setSelectedMode(Component.DASHBOARD, settings.getDashboardModelNavigationMode());
       view.getNavigationSettingsPanel().setSelectedMode(Component.PLAYGROUND, settings.getPlaygroundModelNavigationMode());
@@ -92,6 +100,13 @@ public class UISettingsPresenter {
       settings.getChartSettings().setValueAbbreviation(view.getChartSettingsPanel().isValueAbbreviation());
       settings.getChartSettings().setValueAxisFixedSize(view.getChartSettingsPanel().isValueAxisFixedSize());
       settings.getChartSettings().setValueAxisFixedWidth(view.getChartSettingsPanel().getValueAxisFixedWidth());
+      settings.getChartSettings().setChartHeight(view.getChartSettingsPanel().getChartHeight());
+      settings.getChartSettings().setChartDetailSplitPercent(
+          view.getChartSettingsPanel().getChartDetailSplitPercent());
+      settings.getChartSettings().setCollectStatusRecoveryTicks(
+          view.getChartSettingsPanel().getCollectStatusRecoveryTicks());
+      CollectHealthTracker.getInstance().setRecoveryTicks(
+          settings.getChartSettings().getCollectStatusRecoveryTicks());
 
       ModelNavigationMode workspaceMode = view.getNavigationSettingsPanel().getSelectedMode(Component.WORKSPACE);
       settings.setWorkspaceModelNavigationMode(workspaceMode);
@@ -118,12 +133,17 @@ public class UISettingsPresenter {
 
   private void notifyChartUISettingsChanged() {
     for (Component targetComponent : Component.values()) {
-      if (Component.CONFIGURATION.equals(targetComponent) || Component.PLAYGROUND.equals(targetComponent)) {
+      if (Component.CONFIGURATION.equals(targetComponent)) {
         continue;
       }
 
+      Destination destination = Component.DESIGN.equals(targetComponent)
+          || Component.PLAYGROUND.equals(targetComponent)
+          ? Destination.withDefault(targetComponent)
+          : Destination.withDefault(targetComponent, Module.CHARTS);
+
       broker.sendMessage(Message.builder()
-          .destination(Destination.withDefault(targetComponent, Module.CHARTS))
+          .destination(destination)
           .action(Action.CHART_UI_SETTINGS_CHANGED)
           .build());
     }

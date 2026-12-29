@@ -180,7 +180,7 @@ public class ChartsPresenter implements MessageAction, CollectStartStopListener 
       if (!model.isProgrammaticChange() &&
           "collapsed".equals(evt.getPropertyName()) &&
           Boolean.FALSE.equals(evt.getNewValue())) {
-        view.centerComponentInScrollPane(taskPane);
+        view.revealChartCard(taskPane);
       }
     };
     taskPane.addPropertyChangeListener("collapsed", collapseListener);
@@ -192,6 +192,7 @@ public class ChartsPresenter implements MessageAction, CollectStartStopListener 
         if (listener != null) {
           taskPane.removePropertyChangeListener("collapsed", listener);
         }
+        taskPane.dispose();
         DialogHelper.showErrorDialog("Failed to load chart: " + error.getMessage(), "Error", error);
         return;
       }
@@ -200,17 +201,20 @@ public class ChartsPresenter implements MessageAction, CollectStartStopListener 
 
       Destination destinationRealtime = getDestination(Panel.REALTIME, chartKey);
       Destination destinationHistory = getDestination(Panel.HISTORY, chartKey);
-      Destination destinationInsight = getDestination(Panel.INSIGHT, chartKey);
 
       broker.addReceiver(destinationRealtime, taskPane.getPresenter());
       broker.addReceiver(destinationHistory, taskPane.getPresenter());
-      broker.addReceiver(destinationInsight, taskPane.getPresenter());
 
       taskPane.revalidate();
       taskPane.repaint();
 
       ChartCardState chartCardState = UIState.INSTANCE.getChartCardStateAll(component.name());
       taskPane.setCollapsed(ChartCardState.EXPAND_ALL.equals(chartCardState));
+
+      Boolean batch = message.parameters().get("batch");
+      if (!Boolean.TRUE.equals(batch)) {
+        view.revealChartCard(taskPane);
+      }
     });
   }
 
@@ -233,12 +237,11 @@ public class ChartsPresenter implements MessageAction, CollectStartStopListener 
 
       Destination destinationRealtime = getDestination(Panel.REALTIME, chartKey);
       Destination destinationHistory = getDestination(Panel.HISTORY, chartKey);
-      Destination destinationInsight = getDestination(Panel.INSIGHT, chartKey);
 
       broker.deleteReceiver(destinationRealtime, taskPane.getPresenter());
       broker.deleteReceiver(destinationHistory, taskPane.getPresenter());
-      broker.deleteReceiver(destinationInsight, taskPane.getPresenter());
     } finally {
+      taskPane.dispose();
       log.info("Remove task pane: {}", taskPane.getTitle());
       view.removeChartCard(taskPane);
       model.getChartPanes().get(key).remove(cProfile);

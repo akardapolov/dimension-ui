@@ -415,6 +415,7 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
 
     enableEvents(AWTEvent.MOUSE_EVENT_MASK);
     enableEvents(AWTEvent.MOUSE_MOTION_EVENT_MASK);
+    enableEvents(AWTEvent.MOUSE_WHEEL_EVENT_MASK);
     setDisplayToolTips(tooltips);
     addMouseListener(this);
     addMouseMotionListener(this);
@@ -683,6 +684,56 @@ public class ChartPanel extends JPanel implements ChartChangeListener,
       this.removeMouseWheelListener(this.mouseWheelHandler);
       this.mouseWheelHandler = null;
     }
+  }
+
+  @Override
+  protected void processMouseWheelEvent(MouseWheelEvent e) {
+    super.processMouseWheelEvent(e);
+    if (!e.isConsumed()) {
+      scrollAncestorScrollPane(e);
+    }
+  }
+
+  private void scrollAncestorScrollPane(MouseWheelEvent e) {
+    Component parent = getParent();
+    while (parent != null) {
+      if (parent instanceof JScrollPane scrollPane) {
+        if (scrollPane.isWheelScrollingEnabled()) {
+          JScrollBar scrollBar = resolveScrollableBar(scrollPane);
+          if (scrollBar != null) {
+            scrollBarByWheelRotation(scrollBar, e);
+            e.consume();
+          }
+        }
+        return;
+      }
+      parent = parent.getParent();
+    }
+  }
+
+  private JScrollBar resolveScrollableBar(JScrollPane scrollPane) {
+    JScrollBar verticalScrollBar = scrollPane.getVerticalScrollBar();
+    if (verticalScrollBar != null
+        && verticalScrollBar.getMaximum() - verticalScrollBar.getVisibleAmount()
+           > verticalScrollBar.getMinimum()) {
+      return verticalScrollBar;
+    }
+    JScrollBar horizontalScrollBar = scrollPane.getHorizontalScrollBar();
+    if (horizontalScrollBar != null
+        && horizontalScrollBar.getMaximum() - horizontalScrollBar.getVisibleAmount()
+           > horizontalScrollBar.getMinimum()) {
+      return horizontalScrollBar;
+    }
+    return null;
+  }
+
+  private void scrollBarByWheelRotation(JScrollBar scrollBar, MouseWheelEvent e) {
+    int direction = e.getWheelRotation() < 0 ? -1 : 1;
+    int increment = e.getScrollType() == MouseWheelEvent.WHEEL_BLOCK_SCROLL
+        ? Math.abs(scrollBar.getBlockIncrement(direction))
+        : Math.abs(scrollBar.getUnitIncrement(direction));
+    scrollBar.setValue(scrollBar.getValue()
+                           + direction * increment * Math.max(1, e.getScrollAmount()));
   }
 
   public void addOverlay(Overlay overlay) {

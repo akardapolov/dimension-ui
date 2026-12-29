@@ -99,20 +99,22 @@ To compile the application into an executable jar file, do the following:
     ``` 
 2. The `Dimension-UI` application depends on `Dimension-DI`, `Dimension-DB` and `Dimension-TT`, which must be installed first. Their versions must match the project revision (`${revision}`), otherwise the build will fail:
 
+> **Important:** the project revision value (`${revision}`) is defined in the root `pom.xml` in the `<revision>` property. Use exactly this value in the `-Drevision=...` parameter when building dependent modules and the application itself. The version values in the examples below are for illustration only and may differ from the current revision in `pom.xml`.
+
     ```shell
     git clone <Dimension-DI URL>
     cd dimension-di
-    mvn clean install -Drevision=26.11.2
+    mvn clean install -Drevision=<revision from the root pom.xml>
     ```
     ```shell
     git clone <Dimension-DB URL>
     cd dimension-db
-    mvn clean install -Drevision=26.11.2
+    mvn clean install -Drevision=<revision from the root pom.xml>
     ```
     ```shell
     git clone <Dimension-TT URL>
     cd dimension-tt
-    mvn clean install -Drevision=26.11.2
+    mvn clean install -Drevision=<revision from the root pom.xml>
     ```
 
 > **Note:** The clone URLs are available on the project pages. Open the project page and copy the repository URL from the "Code" / "Clone" section.
@@ -135,9 +137,9 @@ To compile the application into an executable jar file, do the following:
      mvn clean package
     ```
 
-6. To build with an explicit version (override `${revision}` for this build):
+6. To build with an explicit version (override `${revision}` for this build). Take the revision value from the `<revision>` property in the root `pom.xml`:
     ```shell
-    mvn clean install -Drevision=26.11.2
+    mvn clean install -Drevision=<revision from the root pom.xml>
     ```
 
 The executable jar file with launch scripts for Windows/Linux will be in the `dimension-ui-<VERSION>.zip` archive at the relative path desktop/target
@@ -173,6 +175,8 @@ To start working with the application you need to run the executable file **run.
 
 The configuration of **Dimension UI** application consists of several main entities including **Profile**, **Task**, **Connection** and **Request**.
 
+In the **Configuration** dialog the top of the window has two tabs: **Model** — the configuration of the models (profiles, tasks, connections and queries) described in this section, and **UI** — the application interface settings. Next to the tabs is the **View the hierarchy** checkbox and the **Ping All** (F5) button, which rechecks the connection to all data sources.
+
 - A **Profile** is a repository of information about a particular profile, including its name, a brief description and list of tasks to be performed when you start this profile.
 
 ![Profile](media/config/profile.png)
@@ -181,18 +185,35 @@ The configuration of **Dimension UI** application consists of several main entit
 
 ![Task](media/config/task.png)
 
-- **Connection** is an entity that contains all the necessary information about the details of the connection to the remote JDBC system. Connection attributes: name, URL, username, password, as well as file location information and class name JDBC Driver class.
+- **Connection** is an entity that contains all the necessary information about the details of the connection to a data source. Four connection types are supported: **JDBC**, **HTTP** (Prometheus), **JMX** and **OS**. Connection attributes: name, URL, username, password, and (for JDBC) the jar file location and the JDBC Driver class name.
+  The connections table additionally shows a **Status** column with a status icon: a green check — the connection is established, a red cross — the connection is not established, an orange clock — the connection is in progress. For an unestablished connection you can click the **Status** icon to retry the connection.
 
 ![Connection](media/config/connection.png)
+
+  The **JDBC** tab contains the fields: Name, URL, User name, Password, Jar (jar file path) and Driver (driver class).
+  The **HTTP** tab contains the fields: Name, URL, Method (GET) and Parse type (Prometheus or Json), as well as the **Load** button to load metadata from the source.
+  The **JMX** tab contains the fields: Name, URL, User name and Password. An empty URL monitors this application JVM (local mode); remote credentials are sent unencrypted (no SSL).
+  The **OS** tab contains the fields: Name, URL, User name and Password. An empty URL collects CPU, memory, swap and processes of this machine; remote collection over SSH is not available yet.
+
+![Connection JMX](media/config/connection-jmx.png)
+
+![Connection OS](media/config/connection-os.png)
+
+![Connection HTTP](media/config/connection-http.png)
+
+  At the bottom of the connection panel there is the **List of templates** with the **Copy from template** button, which copies the connection parameters from a pre-created template.
 
 - **Queries** are textual descriptions of SQL queries that are sent to the server to retrieve data. Each query also contains information about the name of the query, a short description, the way of filling the data (locally or on the server)  and data loading mode (direct, JDBC in real time, batch data loading from JDBC source).
 
 ![Query main](media/config/query-main.png)
 
-Methods of filling data:
+Methods of filling data (set in the **Gather data SQL** element):
 
-- Locally, when we load data directly from a remote system into the local database;
-- On server, when data are filled by separate process, and we only load them locally.
+- **BY_CLIENT_JDBC** — data are collected on the client from a JDBC source and stored locally; the timestamps are tracked by the application;
+- **BY_SERVER_JDBC** — data are filled on the server by a separate process, and we only load them locally; the application tracks the timestamp of the last loaded record;
+- **BY_CLIENT_HTTP** — data are collected on the client from an HTTP source (Prometheus);
+- **BY_CLIENT_JMX** — data are collected on the client from a JMX source (JVM monitoring);
+- **BY_CLIENT_OS** — data are collected on the client from an OS source (CPU, memory, swap and processes of this machine).
 
 Inside the query interface there are also metadata entities for the local database table and metrics.
 
@@ -204,6 +225,16 @@ Inside the query interface there are also metadata entities for the local databa
   Attributes of metrics: name, X axis (column name), Y axis (column name), grouping of data (by column), function (way of processing of displayed data), way of graphical data displaying (linear, stacked graphs), default value (when displaying detail data for stacked plots). At the bottom there is a list of all the metrics for the given query are displayed at the bottom.
 
 ![Query metrics](media/config/query-metrics.png)
+
+- **UI tab** — application interface settings. On the left there is an area list: **Chart** (charts) and **Model navigation** (navigation by the model).
+
+  In the **Chart** area you can configure how charts are displayed. The **Hide / Show Zones** section provides the checkboxes: **Built-in legend**, **Y-axis** with the nested options **Label** and **Values**, **X-axis** with the nested options **Label** and **Values**, **Plot insets** and **Chart padding**. The **Legend** section lets you enable **Fixed legend size** and choose the width — **100 px**, **150 px** or **200 px**. The **Value** section provides **Abbreviate values** and **Fixed value axis size** with the width choice — **40 px**, **50 px** or **60 px**. The **Size** section sets the **Chart area** height in pixels for single-chart cards (Dashboard, Preview and Breakdown), and the **Chart / detail split** in percent for cards with a detail panel (Workspace, Details, Report and Ad-hoc). The split defines the chart share of the card height, while the remaining height is used by the detail area; cards with a detail panel still fill the visible area automatically. On the right a live chart preview is shown and it updates as you change the settings.
+
+  ![Chart settings](media/config/ui-chart.png)
+
+  In the **Model navigation** area you configure how the model is navigated for each tab: **WORKSPACE**, **DASHBOARD** and **PLAYGROUND**. For each tab two modes are available: **Tree with breadcrumb (collapsible)** or **Classic: Profile / Task / Query tables**. Below the list there is a hint **Restart the application to apply changes** — the changes take effect after restarting the application.
+
+  ![Model navigation](media/config/ui-navigation.png)
 
 In all pick tables, the row under the mouse pointer is highlighted with a hover color that differs from the row selection color. Clicking anywhere on a row toggles its **Pick** checkbox; clicking the checkbox itself works as usual.
 
@@ -223,12 +254,14 @@ The application has functionality that allows you to create a profile using pre-
 
 ## Data collection
 
-The application collects data from remote systems via the JDBC protocol, HTTP (Prometheus) or directly from the application. All data sources for which an appropriate JDBC driver is developed.
+The application collects data from remote systems via the JDBC protocol, HTTP (Prometheus), JMX (JVM monitoring) or directly from the application (CPU, memory, swap and processes of this machine via the OS protocol). All data sources for which an appropriate JDBC driver is developed.
 
 The logic for obtaining time series data depends on where the data is collected.
 
 1. If the table data from the remote system is filled on the server, we choose the option **Collect data on the server** - set **Gather data sql** to **BY_SERVER_JDBC** value. The application tracks the pointer to the timestamp of the last selected record, then loads the data into the local database, that were added on the remote system.
-2. The **Collect data on the client** option allows you to collect data from the remote system and store it locally, the timestamps are tracked by the application.  Set **Gather data sql** to **BY_CLIENT_JDBC** value or **BY_CLIENT_HTTP** for Prometheus.
+2. The **Collect data on the client** option allows you to collect data from the remote system and store it locally, the timestamps are tracked by the application. Set **Gather data sql** to **BY_CLIENT_JDBC** (JDBC source), **BY_CLIENT_HTTP** (Prometheus), **BY_CLIENT_JMX** (JMX/JVM monitoring) or **BY_CLIENT_OS** (CPU, memory, swap and processes of this machine).
+
+For JMX and OS queries the table columns and metrics are formed automatically based on the set of collected metrics. For JMX these are: used/committed/max heap memory, used/committed non-heap memory, the number of loaded/total loaded/unloaded classes, and the total garbage-collection count and time (GC count / GC time). For OS these are: total CPU load, the load of each core (cpuCore1..N), used/available/total memory (memUsed/memAvailable/memTotal), used/total swap (swapUsed/swapTotal), the process count (procCount), the top-5 processes by CPU and by memory (topCpuProc1..5, topMemProc1..5) and the aggregated procCpuMap/procMemMap maps.
 
 The timestamps are tracked by a column with the data type **Timestamp**, which is defined in the settings by table. In the configuration interface, this setting is located in **Queries** -> **Metadata** -> **Timestamp drop-down list**.
 
@@ -244,15 +277,37 @@ DB settings are located in the **Queries** -> **Metadata** interface. The usual 
 
 ## Templates for data collection
 
-The **Templates** interface displays template settings: list of templates by profiles, queries and connections.
+The **Templates** interface (opened from the main toolbar via the **Templates** button) displays data collection templates: a list of tasks grouped by connection type (JDBC, HTTP, JMX, OS) with type icons and template counts, plus a search field to filter by task name.
 
 ![Templates](media/template/template.png)
 
-By clicking on the **Load** button, it is possible to load data on the selected profile, connection and query template into a separate profile, for which its name and description are specified
+When a template is selected in the catalog, a preview is shown on the right:
+- **Task** — task name, polling interval (poll timeout) and description;
+- **Connection** — connection name, its type (JDBC/HTTP/JMX/OS) and URL;
+- **Queries** — table of the template's queries with columns **Name** and **Gather Data Mode**;
+- **Selected query: text & comment** — description and SQL text of the selected query from the list;
+- **Metrics** — metrics table of the query with columns **Name**, **Is Default**, **X Axis**, **Y Axis**, **Group**, **Group Function**, **Chart Type**.
 
-![Templates edit](media/template/template-edit.png)
+Clicking the **Load to Configuration ▶** button opens the **Edit template values** dialog, where parameters can be edited before loading the template into the configuration. The dialog consists of four sections:
+- **Profile** (a new profile is created): profile name and description;
+- **Task**: task name, polling interval (Poll timeout, sec) and description;
+- **Connection**: connection type (JDBC/HTTP/JMX/OS), name, URL, as well as fields specific to each type (JDBC: Username, Password, Jar, Driver; HTTP: Method, Parse; JMX: Mode (Remote/Local JVM), Username, Password; OS: Mode (Remote SSH/Local machine), Username, Password). For JMX and OS in **Local JVM** / **Local machine** mode the URL field is not available;
+- **Queries**: table of the template's queries with an **Edit** button to edit the name, description and SQL text of each query.
 
-Template integration is also built into the application's settings storage and selection system. Interface elements (**Templates tab**, and the **List of templates**)
+![Edit template values](media/template/template-edit.png)
+
+At the bottom of the dialog a **Preview** (preview) is shown — a structure tree that will be added to the configuration: profile → task → connection → list of queries.
+
+At the bottom of the dialog there is a status line that shows the validation results:
+- **All good, ready to save** — all fields are valid;
+- **N error(s), M warning(s) — fix before saving** — there are errors that must be fixed before saving (the **Save to Configuration** button is blocked);
+- **N warning(s) — can be saved** — there are warnings, but saving is possible.
+
+When trying to enter a name that already exists in the configuration, the system automatically suggests a unique variant (for example, `name_copied`), and a **Use "name_copied"** button appears next to the field to apply the suggested name. The automatic renaming happens after a short pause in the field.
+
+After clicking **Save to Configuration**, the template is loaded into the configuration: a new profile, task, connection and queries are created (copies of the originals with new names and IDs). After successful loading a message **Template successfully loaded into configuration** appears.
+
+Template integration is also built into the application's settings storage and selection system. In the **Configuration** dialog the **Task** and **Connection** tabs provide the **Configuration** and **Template** tabs, which show lists of the corresponding templates. In **Connection** there is also a **List of templates** with a **Copy from template** button, which allows copying connection parameters from a pre-created template into a new connection.
 
 ![Templates in configuration](media/template/template-profile.png)
 
@@ -298,28 +353,17 @@ In the **Hide / Show Zones** section, each axis (**Y-axis**, **X-axis**) has sep
 
 ## Data analysis
 
-Data analysis functionality is available in detail when a range is selected.
+In the detail view (by clicking on the graph), the graph of each selected dimension is divided into blocks: **Data**, **Anomaly** and **Forecast**. The **Data** block displays the graphs of the collected data for the selected range; the **Anomaly** and **Forecast** blocks show the results of the data analysis using the **Matrix Profile** and **ARIMA** algorithms as graphs. This interface view is displayed for each selected dimension.
 
-By selecting a specific range, you can get the top related indicators for all other dimensions (for numeric data) and then obtain a real-time updating graph with the selected filter:
-
-![Analyze real time](media/analyze/real-time-analyze.png)
-
-For history, the display logic is similar, except that the data is not updated; only the selected ranges are shown.
-
-![Analyze history](media/analyze/history-analyze.png)
-
-You can hide data by indicators in the legend, which is convenient when dimension indicator names are long.
-
-For data analysis, the graph for each selected dimension is divided into blocks: **Data**, **Anomaly**, and **Forecast**. The **Data** block displays graphs of collected data for the selected range; **Anomaly** and **Forecast** show data analysis results using connected **Matrix Profile** algorithms and the **Smile** algorithm library as graphs. This interface view is displayed for each selected dimension.
-
-For the **Anomaly** block, available algorithms are shown at the top of the interface (in the screenshot, this is **STAMP**); on the left, all available dimension indicators are displayed. When a value is selected from the list, the user gets a **Matrix Profile** calculation graph, where *maxima* at the top of the graph are *anomalies in the data*, and *minima* at the bottom are *repeated values in the indicators*.
-
-For the **Forecast** block, available algorithms are also shown at the top of the interface (in the screenshot, this is **ARIMA**); on the left, all available dimension indicators are displayed. When a value is selected from the list, the user gets a graph with data and forecast continuation values (dashed line).
+For the **Anomaly** block, the available algorithms are shown at the top of the interface (in the screenshot, this is **STAMP**); on the left, all available dimension indicators are displayed. When a value is selected from the list, the user gets a **Matrix Profile** calculation graph, where *maxima* at the top of the graph are *anomalies in the data*, and *minima* at the bottom are *repeated values in the indicators*.
 
 ![Anomaly](media/analyze/anomaly-data.png)
+
+For the **Forecast** block, the available algorithms are also shown at the top of the interface (in the screenshot, this is **ARIMA**); on the left, all available dimension indicators are displayed. When a value is selected from the list, the user gets a graph with data and forecast continuation values (dashed line).
+
 ![Forecast](media/analyze/forecast-data.png)
 
-For each selected algorithm (for **Anomaly** and **Forecast**), you can manage its settings via the **Settings** form.
+For each selected algorithm (for **Anomaly** and **Forecast**), you can manage its settings: the algorithm is chosen from the list at the top of the interface, and a **Settings** button opens the parameter table (**Key** / **Value**) - for example, **Window** for **STAMP**, or **Steps**, **Order of AR**, **Order of MA**, **Linear trend** for **ARIMA**.
 
 ![Settings anomaly](media/analyze/settings_anomaly.png) ![Settings forecast](media/analyze/settings_forecast.png)
 

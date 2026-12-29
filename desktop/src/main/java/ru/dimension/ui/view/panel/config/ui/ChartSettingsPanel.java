@@ -6,13 +6,19 @@ import static ru.dimension.ui.laf.LafColorGroup.REPORT;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
+import java.awt.GridLayout;
+import java.awt.Insets;
+import java.awt.LayoutManager;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
@@ -22,9 +28,12 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.JCheckBox;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.border.EtchedBorder;
 import org.jdesktop.swingx.JXTaskPane;
 import org.jdesktop.swingx.JXTaskPaneContainer;
@@ -34,6 +43,7 @@ import org.painlessgridbag.PainlessGridBag;
 import ru.dimension.ui.helper.GUIHelper;
 import ru.dimension.ui.helper.PGHelper;
 import ru.dimension.ui.laf.LaF;
+import ru.dimension.ui.model.config.ChartUISettings;
 
 public class ChartSettingsPanel extends JPanel {
 
@@ -67,6 +77,11 @@ public class ChartSettingsPanel extends JPanel {
   private final JRadioButton rbValueAxisWidthMedium;
   private final JRadioButton rbValueAxisWidthWide;
 
+  private final JSpinner spChartHeight;
+  private final JSpinner spChartDetailSplitPercent;
+  private final JSpinner spCollectStatusRecoveryTicks;
+  private boolean programmaticUpdate;
+
   private final ChartPreviewPanel previewPanel;
 
   public ChartSettingsPanel() {
@@ -96,6 +111,22 @@ public class ChartSettingsPanel extends JPanel {
     rbValueAxisWidthMedium  = new JRadioButton(VALUE_AXIS_WIDTH_MEDIUM + " px");
     rbValueAxisWidthWide    = new JRadioButton(VALUE_AXIS_WIDTH_WIDE + " px");
     rbValueAxisWidthMedium.setSelected(true);
+
+    spChartHeight = new JSpinner(new SpinnerNumberModel(
+        ChartUISettings.DEFAULT_CHART_HEIGHT,
+        ChartUISettings.MIN_CHART_HEIGHT,
+        ChartUISettings.MAX_CHART_HEIGHT,
+        10));
+    spChartDetailSplitPercent = new JSpinner(new SpinnerNumberModel(
+        ChartUISettings.DEFAULT_CHART_DETAIL_SPLIT_PERCENT,
+        ChartUISettings.MIN_CHART_DETAIL_SPLIT_PERCENT,
+        ChartUISettings.MAX_CHART_DETAIL_SPLIT_PERCENT,
+        5));
+    spCollectStatusRecoveryTicks = new JSpinner(new SpinnerNumberModel(
+        ChartUISettings.DEFAULT_COLLECT_STATUS_RECOVERY_TICKS,
+        ChartUISettings.MIN_COLLECT_STATUS_RECOVERY_TICKS,
+        ChartUISettings.MAX_COLLECT_STATUS_RECOVERY_TICKS,
+        1));
 
     previewPanel = new ChartPreviewPanel(this);
 
@@ -158,9 +189,34 @@ public class ChartSettingsPanel extends JPanel {
     valueAxisWidthPanel.add(rbValueAxisWidthWide);
     valuePane.add(valueAxisWidthPanel);
 
+    JXTaskPane sizePane = new JXTaskPane();
+    sizePane.setTitle("Size");
+    sizePane.setCollapsed(false);
+    sizePane.add(buildHeightRow("Chart area", ", px:",
+        "Height of a single chart card (Dashboard, Preview) in pixels",
+        spChartHeight));
+    sizePane.add(buildHeightRow("Chart / detail split", ", %:",
+        "Share of the chart area in cards with a detail panel, in percent (the rest goes to detail)",
+        spChartDetailSplitPercent));
+
+    JXTaskPane statusPane = new JXTaskPane();
+    statusPane.setTitle("Status");
+    statusPane.setCollapsed(false);
+    statusPane.add(buildHeightRow("Collect status recovery", ", ticks:",
+        "Consecutive successful collect cycles before the collect status warning is cleared "
+            + "(1 tick is one collect period)",
+        spCollectStatusRecoveryTicks));
+
+    JPanel settingsRow = new JPanel(new GridLayout(1, 4, 8, 0));
+    settingsRow.setOpaque(false);
+    settingsRow.setAlignmentX(LEFT_ALIGNMENT);
+
+    for (JXTaskPane pane : new JXTaskPane[]{legendPane, valuePane, sizePane, statusPane}) {
+      settingsRow.add(new TaskPaneCell(pane));
+    }
+
     container.add(zonesPane);
-    container.add(legendPane);
-    container.add(valuePane);
+    container.add(settingsRow);
 
     PainlessGridBag gbl = new PainlessGridBag(this, PGHelper.getPGConfig(), false);
     gbl.row().cellXYRemainder(scrollPane).fillXY();
@@ -181,6 +237,8 @@ public class ChartSettingsPanel extends JPanel {
     chkHideYAxisValues  .addActionListener(repaint);
     chkHideXAxisLabel   .addActionListener(repaint);
     chkHideXAxisValues  .addActionListener(repaint);
+    spChartHeight.addChangeListener(e -> previewPanel.repaint());
+    spChartDetailSplitPercent.addChangeListener(e -> previewPanel.repaint());
 
     chkFixedLegendSize.addActionListener(e -> updateLegendWidthEnabled());
     updateLegendWidthEnabled();
@@ -215,6 +273,27 @@ public class ChartSettingsPanel extends JPanel {
     boolean xEnabled = !chkHideXAxis.isSelected();
     chkHideXAxisLabel.setEnabled(xEnabled);
     chkHideXAxisValues.setEnabled(xEnabled);
+  }
+
+  private JPanel buildHeightRow(String labelText,
+                                String suffix,
+                                String tooltip,
+                                JSpinner spinner) {
+    JPanel row = new JPanel();
+    row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
+    row.setOpaque(false);
+    row.setAlignmentX(LEFT_ALIGNMENT);
+
+    JLabel label = new JLabel(labelText + suffix);
+    label.setToolTipText(tooltip);
+    spinner.setToolTipText(tooltip);
+    spinner.setMaximumSize(spinner.getPreferredSize());
+
+    row.add(label);
+    row.add(Box.createHorizontalStrut(8));
+    row.add(spinner);
+    row.add(Box.createHorizontalGlue());
+    return row;
   }
 
   private JPanel buildAxisOptionsPanel(JCheckBox labelChk, JCheckBox valuesChk) {
@@ -325,8 +404,63 @@ public class ChartSettingsPanel extends JPanel {
     return VALUE_AXIS_WIDTH_MEDIUM;
   }
 
-  public void setValueAbbreviation(boolean v)  { chkAbbreviateValues.setSelected(v); previewPanel.repaint(); }
-  public void setValueAxisFixedSize(boolean v) { chkFixedValueAxisSize.setSelected(v); updateValueAxisWidthEnabled(); previewPanel.repaint(); }
+  public void setValueAbbreviation(boolean v)  { chkAbbreviateValues.setSelected(v); previewPanel.repaint(); }  public void setValueAxisFixedSize(boolean v) { chkFixedValueAxisSize.setSelected(v); updateValueAxisWidthEnabled(); previewPanel.repaint(); }
+
+  public int getChartHeight() {
+    return ((Number) spChartHeight.getValue()).intValue();
+  }
+
+  public int getChartDetailSplitPercent() {
+    return ((Number) spChartDetailSplitPercent.getValue()).intValue();
+  }
+
+  public int getCollectStatusRecoveryTicks() {
+    return ((Number) spCollectStatusRecoveryTicks.getValue()).intValue();
+  }
+
+  public void setChartHeight(int height) {
+    programmaticUpdate = true;
+    try {
+      spChartHeight.setValue(clampChartHeight(height));
+    } finally {
+      programmaticUpdate = false;
+    }
+    previewPanel.repaint();
+  }
+
+  public void setChartDetailSplitPercent(int percent) {
+    programmaticUpdate = true;
+    try {
+      spChartDetailSplitPercent.setValue(clampSplitPercent(percent));
+    } finally {
+      programmaticUpdate = false;
+    }
+    previewPanel.repaint();
+  }
+
+  public void setCollectStatusRecoveryTicks(int ticks) {
+    programmaticUpdate = true;
+    try {
+      spCollectStatusRecoveryTicks.setValue(clampRecoveryTicks(ticks));
+    } finally {
+      programmaticUpdate = false;
+    }
+  }
+
+  private static int clampRecoveryTicks(int ticks) {
+    return Math.max(ChartUISettings.MIN_COLLECT_STATUS_RECOVERY_TICKS,
+                    Math.min(ChartUISettings.MAX_COLLECT_STATUS_RECOVERY_TICKS, ticks));
+  }
+
+  private static int clampChartHeight(int height) {
+    return Math.max(ChartUISettings.MIN_CHART_HEIGHT,
+                    Math.min(ChartUISettings.MAX_CHART_HEIGHT, height));
+  }
+
+  private static int clampSplitPercent(int percent) {
+    return Math.max(ChartUISettings.MIN_CHART_DETAIL_SPLIT_PERCENT,
+                    Math.min(ChartUISettings.MAX_CHART_DETAIL_SPLIT_PERCENT, percent));
+  }
   public void setValueAxisFixedWidth(int width) {
     if (width <= VALUE_AXIS_WIDTH_NARROW) {
       rbValueAxisWidthNarrow.setSelected(true);
@@ -357,6 +491,65 @@ public class ChartSettingsPanel extends JPanel {
     chkHideYAxisValues  .addActionListener(listener);
     chkHideXAxisLabel   .addActionListener(listener);
     chkHideXAxisValues  .addActionListener(listener);
+    spChartHeight.addChangeListener(e -> {
+      if (!programmaticUpdate) {
+        listener.actionPerformed(new ActionEvent(spChartHeight, ActionEvent.ACTION_PERFORMED, "chartHeight"));
+      }
+    });
+    spChartDetailSplitPercent.addChangeListener(e -> {
+      if (!programmaticUpdate) {
+        listener.actionPerformed(new ActionEvent(spChartDetailSplitPercent,
+            ActionEvent.ACTION_PERFORMED, "chartDetailSplitPercent"));
+      }
+    });
+    spCollectStatusRecoveryTicks.addChangeListener(e -> {
+      if (!programmaticUpdate) {
+        listener.actionPerformed(new ActionEvent(spCollectStatusRecoveryTicks,
+            ActionEvent.ACTION_PERFORMED, "collectStatusRecoveryTicks"));
+      }
+    });
+  }
+
+  private static final class TaskPaneCell extends JPanel {
+
+    private final JXTaskPane pane;
+
+    TaskPaneCell(JXTaskPane pane) {
+      super(null);
+      this.pane = pane;
+      setOpaque(false);
+      add(pane);
+      setLayout(new LayoutManager() {
+        @Override
+        public void addLayoutComponent(String name, Component comp) {}
+        @Override
+        public void removeLayoutComponent(Component comp) {}
+
+        @Override
+        public Dimension preferredLayoutSize(Container parent) {
+          return TaskPaneCell.this.pane.getPreferredSize();
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(Container parent) {
+          return TaskPaneCell.this.pane.getMinimumSize();
+        }
+
+        @Override
+        public void layoutContainer(Container parent) {
+          Insets in = parent.getInsets();
+          int w = parent.getWidth() - in.left - in.right;
+          int availH = parent.getHeight() - in.top - in.bottom;
+          int prefH = TaskPaneCell.this.pane.getPreferredSize().height;
+
+          int h = TaskPaneCell.this.pane.isCollapsed()
+              ? Math.min(prefH, availH)
+              : availH;
+
+          TaskPaneCell.this.pane.setBounds(in.left, in.top, w, Math.max(0, h));
+        }
+      });
+    }
   }
 
   private static final class ChartPreviewPanel extends JPanel {

@@ -92,23 +92,18 @@ public class PreviewChartsPresenter implements MessageAction, CollectStartStopLi
     dialog.sizeRelativeTo(view);
     model.setChartDetailDialog(dialog);
 
+    MessageAction dialogPresenter = chartModule.getPresenter();
+
     Destination destinationRealtime = getDestination(Panel.REALTIME, chartKey);
     Destination destinationHistory = getDestination(Panel.HISTORY, chartKey);
-    Destination destinationInsight = getDestination(Panel.INSIGHT, chartKey);
-    broker.addReceiver(destinationRealtime, model.getChartDetailDialog().getChartModule().getPresenter());
-    broker.addReceiver(destinationHistory, model.getChartDetailDialog().getChartModule().getPresenter());
-    broker.addReceiver(destinationInsight, model.getChartDetailDialog().getChartModule().getPresenter());
+    broker.addReceiver(destinationRealtime, dialogPresenter);
+    broker.addReceiver(destinationHistory, dialogPresenter);
 
     dialog.addWindowListener(new java.awt.event.WindowAdapter() {
       @Override
       public void windowClosed(java.awt.event.WindowEvent e) {
-
-        Destination destinationRealtime = getDestination(Panel.REALTIME, chartKey);
-        Destination destinationHistory = getDestination(Panel.HISTORY, chartKey);
-        Destination destinationInsight = getDestination(Panel.HISTORY, chartKey);
-        broker.deleteReceiver(destinationRealtime, model.getChartDetailDialog().getChartModule().getPresenter());
-        broker.deleteReceiver(destinationHistory, model.getChartDetailDialog().getChartModule().getPresenter());
-        broker.deleteReceiver(destinationInsight, model.getChartDetailDialog().getChartModule().getPresenter());
+        broker.deleteReceiver(destinationRealtime, dialogPresenter);
+        broker.deleteReceiver(destinationHistory, dialogPresenter);
 
         model.setChartDetailDialog(null);
       }
@@ -189,6 +184,11 @@ public class PreviewChartsPresenter implements MessageAction, CollectStartStopLi
 
       ChartCardState chartCardState = UIState.INSTANCE.getChartCardStateAll(component.name());
       taskPane.setCollapsed(ChartCardState.EXPAND_ALL.equals(chartCardState));
+
+      Boolean batch = message.parameters().get("batch");
+      if (!Boolean.TRUE.equals(batch)) {
+        view.revealChartCard(taskPane);
+      }
     });
   }
 
@@ -197,14 +197,24 @@ public class PreviewChartsPresenter implements MessageAction, CollectStartStopLi
     Metric metric = message.parameters().get("metric");
     CProfile cProfile = metric.getYAxis();
 
-    PRChartModule taskPane = model.getChartPanes().get(key).get(cProfile);
+    ConcurrentMap<CProfile, PRChartModule> charts = model.getChartPanes().get(key);
+    if (charts == null) {
+      log.warn("No charts for key {}", key);
+      return;
+    }
 
-    try {
-      logChartAction(message.action(), cProfile);
-    } finally {
-      log.info("Remove task pane: {}", taskPane.getTitle());
-      view.removeChartCard(taskPane);
-      model.getChartPanes().get(key).remove(cProfile);
+    PRChartModule taskPane = charts.remove(cProfile);
+    if (taskPane == null) {
+      log.warn("Chart {} not found for key {}", cProfile, key);
+      return;
+    }
+
+    logChartAction(message.action(), cProfile);
+    log.info("Remove task pane: {}", taskPane.getTitle());
+    view.removeChartCard(taskPane);
+
+    if (charts.isEmpty()) {
+      model.getChartPanes().remove(key, charts);
     }
   }
 

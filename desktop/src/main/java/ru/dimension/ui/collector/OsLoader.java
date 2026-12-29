@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import oshi.SystemInfo;
 import ru.dimension.db.metadata.DataType;
 import ru.dimension.db.model.profile.SProfile;
 import ru.dimension.db.model.profile.cstype.CSType;
@@ -28,6 +27,8 @@ public interface OsLoader {
   String COLUMN_PROCESS_COUNT = "procCount";
   String COLUMN_TOP_CPU_PROCESS_PREFIX = "topCpuProc";
   String COLUMN_TOP_MEM_PROCESS_PREFIX = "topMemProc";
+  String COLUMN_PROC_CPU_MAP = "procCpuMap";
+  String COLUMN_PROC_MEM_MAP = "procMemMap";
   String COLUMN_NAME_SUFFIX = "Name";
   String COLUMN_CPU_SUFFIX = "Cpu";
   String COLUMN_MEM_SUFFIX = "Mem";
@@ -55,9 +56,7 @@ public interface OsLoader {
     return COLUMN_TOP_MEM_PROCESS_PREFIX + slot + COLUMN_MEM_SUFFIX;
   }
 
-  static int localProcessorCount() {
-    return new SystemInfo().getHardware().getProcessor().getLogicalProcessorCount();
-  }
+
 
   default List<String> osColumnNames(int processorCount) {
     List<String> columns = new ArrayList<>();
@@ -78,6 +77,8 @@ public interface OsLoader {
       columns.add(topMemNameColumn(i));
       columns.add(topMemValueColumn(i));
     }
+    columns.add(COLUMN_PROC_CPU_MAP);
+    columns.add(COLUMN_PROC_MEM_MAP);
     return columns;
   }
 
@@ -93,16 +94,46 @@ public interface OsLoader {
     }
 
     String password = connectionInfo.getPassword();
-    if (password != null && !password.isEmpty() && encryptDecrypt != null) {
+    if (password != null && !password.isEmpty()) {
+      if (encryptDecrypt == null) {
+        throw new IllegalStateException("EncryptDecrypt is required to decrypt the OS password");
+      }
       password = encryptDecrypt.decrypt(password);
     }
 
-    int portIndex = url.lastIndexOf(':');
     String host = url;
     int port = DEFAULT_SSH_PORT;
-    if (portIndex > 0 && portIndex < url.length() - 1) {
-      host = url.substring(0, portIndex);
-      port = Integer.parseInt(url.substring(portIndex + 1));
+
+    if (url.contains("]")) {
+      int start = url.indexOf('[');
+      int end = url.lastIndexOf(']');
+      if (start < 0 || end <= start) {
+        throw new IllegalArgumentException("Invalid OS protocol url, malformed IPv6 host: " + url);
+      }
+      host = url.substring(start + 1, end);
+      String rest = url.substring(end + 1);
+      if (!rest.isEmpty()) {
+        if (!rest.startsWith(":")) {
+          throw new IllegalArgumentException("Invalid OS protocol url, expected ':' after IPv6 host: " + url);
+        }
+        try {
+          port = Integer.parseInt(rest.substring(1));
+        } catch (NumberFormatException e) {
+          throw new IllegalArgumentException("Invalid OS protocol url, port must be a number: " + url, e);
+        }
+      }
+    } else if (url.indexOf(':') != url.lastIndexOf(':')) {
+      host = url;
+    } else {
+      int portIndex = url.lastIndexOf(':');
+      if (portIndex > 0 && portIndex < url.length() - 1) {
+        host = url.substring(0, portIndex);
+        try {
+          port = Integer.parseInt(url.substring(portIndex + 1));
+        } catch (NumberFormatException e) {
+          throw new IllegalArgumentException("Invalid OS protocol url, port must be a number: " + url, e);
+        }
+      }
     }
 
     return OsProtocol.builder()
@@ -140,8 +171,19 @@ public interface OsLoader {
       csTypeMap.put(topMemNameColumn(i), stringType());
       csTypeMap.put(topMemValueColumn(i), longType());
     }
+    csTypeMap.put(COLUMN_PROC_CPU_MAP, mapType());
+    csTypeMap.put(COLUMN_PROC_MEM_MAP, mapType());
 
     sProfile.setCsTypeMap(csTypeMap);
+  }
+
+  private static CSType mapType() {
+    return CSType.builder()
+        .isTimeStamp(false)
+        .sType(SType.RAW)
+        .cType(CType.STRING)
+        .dType(DataType.MAP)
+        .build();
   }
 
   private static CSType stringType() {
