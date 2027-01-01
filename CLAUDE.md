@@ -76,6 +76,7 @@ Three inter-component messaging mechanisms. NEVER mix them — use the pattern a
 - Write new code without comments — even if the task description comes with commented code
 - Show `git diff` before committing
 - Update README for user-facing changes
+- Update BOTH `README.md` (English) and `README-RU.md` (Russian) for user-facing changes — never only one of them
 - Use MVP pattern for new UI modules (see desktop-java rules)
 - Verify Java 25+ compatibility
 - For full build: install Dimension-DI, Dimension-DB, and Dimension-TT first

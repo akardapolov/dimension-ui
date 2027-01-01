@@ -97,6 +97,7 @@ public class PAChartPresenter extends BaseUnitPresenter<PHChartView> implements 
           disposeChart();
 
           chart = createChartInstance(topMapSelected);
+          attachFilterSync(view.getHistoryFilterPanel());
 
           if (seriesColorMap != null && !seriesColorMap.isEmpty()) {
             chart.loadSeriesColor(metric, seriesColorMap);
@@ -118,7 +119,7 @@ public class PAChartPresenter extends BaseUnitPresenter<PHChartView> implements 
 
           return () -> {
             addChartToPanel(chart);
-            view.getHistoryFilterPanel().setEnabled(false);
+            view.getHistoryFilterPanel().setEnabled(true);
           };
         },
         e -> log.error("Error updating adhoc preview chart", e),

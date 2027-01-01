@@ -25,6 +25,9 @@ import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.db.model.profile.cstype.CType;
 import ru.dimension.ui.model.config.Metric;
 import ru.dimension.ui.model.info.TableInfo;
+import ru.dimension.ui.state.AutoDetailConfig;
+import ru.dimension.ui.state.ChartKey;
+import ru.dimension.ui.state.UIState;
 import ru.dimension.ui.view.table.row.Rows.ColumnRow;
 
 @Log4j2
@@ -39,6 +42,7 @@ public class MainPivotDashboardPanel extends GanttPivotPanel implements ListSele
   private final DStore dStore;
   private final java.util.concurrent.ScheduledExecutorService executorService;
   private final Metric metric;
+  private final ChartKey chartKey;
 
   private final JPanel rightPanel;
   private final JPanel rightCenterPanel;
@@ -50,18 +54,31 @@ public class MainPivotDashboardPanel extends GanttPivotPanel implements ListSele
   private volatile CProfile lastSelectedFirstLevelGroupBy;
 
   public MainPivotDashboardPanel(DStore dStore,
-                                 java.util.concurrent.ScheduledExecutorService executorService,
-                                 TableInfo tableInfo,
-                                 Metric metric,
-                                 CProfile cProfile,
-                                 long begin,
-                                 long end,
-                                 Map<String, Color> seriesColorMap) {
+                                  java.util.concurrent.ScheduledExecutorService executorService,
+                                  TableInfo tableInfo,
+                                  Metric metric,
+                                  CProfile cProfile,
+                                  long begin,
+                                  long end,
+                                  Map<String, Color> seriesColorMap) {
+    this(dStore, executorService, tableInfo, metric, cProfile, begin, end, seriesColorMap, null);
+  }
+
+  public MainPivotDashboardPanel(DStore dStore,
+                                  java.util.concurrent.ScheduledExecutorService executorService,
+                                  TableInfo tableInfo,
+                                  Metric metric,
+                                  CProfile cProfile,
+                                  long begin,
+                                  long end,
+                                  Map<String, Color> seriesColorMap,
+                                  ChartKey chartKey) {
     super(tableInfo, cProfile, begin, end, seriesColorMap);
 
     this.dStore = dStore;
     this.executorService = executorService;
     this.metric = metric;
+    this.chartKey = chartKey;
 
     this.columnTable.table().getSelectionModel().addListSelectionListener(this);
 
@@ -105,6 +122,8 @@ public class MainPivotDashboardPanel extends GanttPivotPanel implements ListSele
     this.add(this.jSplitPane, BorderLayout.CENTER);
 
     setRightCenter(new JPanel());
+
+    restorePivotState();
   }
 
   @Override
@@ -117,6 +136,7 @@ public class MainPivotDashboardPanel extends GanttPivotPanel implements ListSele
 
     if (table.getSelectionModel().isSelectionEmpty()) {
       lastSelectedFirstLevelGroupBy = null;
+      savePivotState(null, resolveSelectedAgg());
       setRightCenter(new JPanel());
       return;
     }
@@ -142,6 +162,7 @@ public class MainPivotDashboardPanel extends GanttPivotPanel implements ListSele
           SwingUtilities.invokeLater(() -> updateAggButtons(firstLevelGroupBy));
 
           lastSelectedFirstLevelGroupBy = firstLevelGroupBy;
+          savePivotState(firstLevelGroupBy.getColName(), resolveSelectedAgg());
           buildAndShowPivot(firstLevelGroupBy);
 
         } catch (Exception ex) {
@@ -157,6 +178,7 @@ public class MainPivotDashboardPanel extends GanttPivotPanel implements ListSele
     if (selected == null) {
       return;
     }
+    savePivotState(selected.getColName(), resolveSelectedAgg());
     executorService.submit(() -> {
       try {
         SwingUtilities.invokeLater(() -> setRightCenter(createProgressBar("Loading, please wait...")));
@@ -166,6 +188,57 @@ public class MainPivotDashboardPanel extends GanttPivotPanel implements ListSele
         SwingUtilities.invokeLater(() -> setRightCenter(new JLabel("Error loading pivot. See logs.")));
       }
     });
+  }
+
+  public void refreshAuto(long newBegin, long newEnd) {
+    this.begin = newBegin;
+    this.end = newEnd;
+
+    reloadPivotForLastSelection();
+  }
+
+  private void restorePivotState() {
+    if (chartKey == null) {
+      return;
+    }
+    AutoDetailConfig config = UIState.INSTANCE.getAutoDetailConfig(chartKey);
+    if (config == null) {
+      return;
+    }
+
+    String savedFunction = config.getPivotFunction();
+    if (AutoDetailConfig.PIVOT_FUNCTION_SUM.equals(savedFunction)) {
+      rbSum.setSelected(true);
+    } else if (AutoDetailConfig.PIVOT_FUNCTION_SUM_TOTAL.equals(savedFunction)) {
+      rbSumTotal.setSelected(true);
+    } else {
+      rbCount.setSelected(true);
+    }
+
+    String savedColumn = config.getPivotColumnName();
+    if (savedColumn == null) {
+      return;
+    }
+
+    JXTable table = this.columnTable.table();
+    for (int row = 0; row < table.getRowCount(); row++) {
+      int modelRow = table.convertRowIndexToModel(row);
+      ColumnRow item = this.columnTable.model().itemAt(modelRow);
+      if (item != null && savedColumn.equalsIgnoreCase(item.getName())) {
+        int viewRow = table.convertRowIndexToView(modelRow);
+        SwingUtilities.invokeLater(() -> table.setRowSelectionInterval(viewRow, viewRow));
+        return;
+      }
+    }
+  }
+
+  private void savePivotState(String columnName, PivotAgg agg) {
+    if (chartKey == null) {
+      return;
+    }
+    AutoDetailConfig config = UIState.INSTANCE.getOrCreateAutoDetailConfig(chartKey);
+    config.setPivotColumnName(columnName);
+    config.setPivotFunction(agg.name());
   }
 
   private void buildAndShowPivot(CProfile firstLevelGroupBy) throws Exception {

@@ -325,7 +325,7 @@ The application supports several ways to display data:
 
 ![Real-time](media/view/real-time.png)
 
-* In historical view, data is displayed for a previous observation period. To do this, select a metric or query column and specify a range in the **History** interface; when selecting the **Custom** field, a more detailed range selection is possible.
+* In historical view, data is displayed for a previous observation period. To do this, select a metric or query column and specify a range in the **History** interface; selecting **Custom** opens a range editor with separate **From** and **To** controls. Each control has a **Date** / **Time** switch for choosing a day in the calendar or setting hours and minutes with sliders; the selected value is shown next to the switch, and **Apply** commits the range. Below the controls, the range duration is shown in large **Days**, **Hours**, and **Minutes** blocks, each in its own color.
 
 ![History](media/view/history.png)
 

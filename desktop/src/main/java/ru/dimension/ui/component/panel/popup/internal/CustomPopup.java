@@ -11,6 +11,7 @@ import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ComponentEvent;
 import java.awt.event.ComponentListener;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -105,6 +106,9 @@ public class CustomPopup extends Popup implements WindowFocusListener, Component
     contentWindow.addMouseListener(new MouseAdapter() {
       @Override
       public void mouseExited(MouseEvent e) {
+        if ((e.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) != 0) {
+          return;
+        }
         if (!isMouseInAnyWindow()) {
           hide();
         }
@@ -129,6 +133,9 @@ public class CustomPopup extends Popup implements WindowFocusListener, Component
     controlWindow.addMouseListener(new MouseAdapter() {
       @Override
       public void mouseExited(MouseEvent e) {
+        if ((e.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) != 0) {
+          return;
+        }
         if (!isMouseInAnyWindow()) {
           hide();
         }

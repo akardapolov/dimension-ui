@@ -1,9 +1,7 @@
 package ru.dimension.ui.view.detail.raw;
 
 import java.awt.Color;
-import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.db.core.DStore;
@@ -56,13 +54,7 @@ public class RawDataAdHocPanel extends RawDataPanelCommon {
     log.info("Table name: {}", tableName);
     log.info("Parameters begin: {}, end: {}", getDate(begin), getDate(end));
 
-    List<List<Object>> rawData = batchResultSet.next() ? batchResultSet.getObject() : Collections.emptyList();
-
-    if (!rawData.isEmpty()) {
-      hasData = true;
-    }
-
-    loadToModel(rawData);
+    loadFirstFetchBatchReversed();
 
     if (pendingSeriesColorMap != null && !pendingSeriesColorMap.isEmpty()) {
       Map<String, Color> presentSeriesColorMap = filterByPresentSeries(pendingSeriesColorMap);

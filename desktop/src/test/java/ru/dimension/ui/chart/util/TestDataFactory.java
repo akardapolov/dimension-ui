@@ -82,6 +82,21 @@ public class TestDataFactory {
         .build();
   }
 
+  public static TestDataSet manyEnums(int enumCount) {
+    long endTimestamp = defaultWindowEnd();
+    long startTimestamp = endTimestamp - (long) (enumCount - 1) * INTERVAL_MS;
+    List<TestRecord> records = new ArrayList<>();
+    for (int i = 1; i <= enumCount; i++) {
+      records.add(new TestRecord(startTimestamp + (long) (i - 1) * INTERVAL_MS, i, i, i));
+    }
+
+    return TestDataSet.builder()
+        .description("Single measurement with many enum values")
+        .tableName("many_enums_test")
+        .records(records)
+        .build();
+  }
+
   public static TestDataSet duplicateTimestamps() {
     long timestamp = defaultWindowEnd();
     Random random = new Random(41L);

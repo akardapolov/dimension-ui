@@ -1,14 +1,9 @@
 package ru.dimension.ui.component.chart.realtime;
 
-import java.awt.BorderLayout;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.db.core.DStore;
 import ru.dimension.db.exception.BeginEndWrongOrderException;
@@ -22,7 +17,6 @@ import ru.dimension.db.model.output.StackedColumn;
 import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.ui.component.chart.ChartConfig;
 import ru.dimension.ui.component.chart.ChartDataLoader;
-import ru.dimension.ui.component.chart.SeriesSelectionPanel;
 import ru.dimension.ui.helper.FilterHelper;
 import ru.dimension.ui.exception.SeriesExceedException;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
@@ -35,8 +29,6 @@ import ru.dimension.ui.state.SqlQueryState;
 public class ClientRealtimeSCP extends RealtimeSCP {
 
   private final ChartDataLoader chartDataLoader;
-  protected Map<CProfile, LinkedHashSet<String>> topMapSelected;
-
 
   public ClientRealtimeSCP(SqlQueryState sqlQueryState,
                            DStore dStore,
@@ -56,16 +48,7 @@ public class ClientRealtimeSCP extends RealtimeSCP {
     super.setDStore(dStore);
 
     this.dataHandler = initFunctionDataHandler(profileTaskQueryKey, config.getMetric(), config.getQueryInfo(), dStore);
-
-    if (topMapSelected != null) {
-      if (topMapSelected.values().stream().allMatch(LinkedHashSet::isEmpty)) {
-        this.topMapSelected = null;
-        this.dataHandler.setFilter(null);
-      } else {
-        this.topMapSelected = topMapSelected;
-        this.dataHandler.setFilter(topMapSelected);
-      }
-    }
+    applyInitialFilter(topMapSelected);
 
     chartDataLoader = new ChartDataLoader(config.getMetric(), config.getChartInfo(), stackedChart, dataHandler, true);
   }
@@ -94,27 +77,23 @@ public class ClientRealtimeSCP extends RealtimeSCP {
           boolean useCustom = distinct.size() > THRESHOLD_SERIES;
           if (useCustom) {
             seriesType = SeriesType.CUSTOM;
-            int showSeries = SHOW_SERIES;
-
-            if (seriesSelectionPanel == null) {
-              seriesSelectionPanel = new SeriesSelectionPanel(this::runAction);
-            }
 
             List<GanttColumnCount> ganttColumns = getGanttColumns(dStore,
                                                                   config.getQueryInfo().getName(),
                                                                   config.getMetric().getYAxis(),
                                                                   chartRange);
 
-            seriesSelectionPanel.initializeTable(distinct, ganttColumns, showSeries);
-
-            List<String> checkBoxSelected = getCheckBoxSelected();
-            this.topMapSelected = new HashMap<>() {{
-              put(config.getMetric().getYAxis(), new LinkedHashSet<>(checkBoxSelected));
-            }};
-            this.dataHandler.setFilter(topMapSelected);
+            List<String> preselected = getSelectedSeriesFromFilter(topMapSelected);
+            List<String> selectedSeries = resolveSelectedSeries(
+                distinct,
+                ganttColumns,
+                SHOW_SERIES,
+                preselected
+            );
+            applyCustomSeriesFilter(selectedSeries);
 
             series.clear();
-            series.addAll(checkBoxSelected);
+            series.addAll(selectedSeries);
           } else {
             seriesType = SeriesType.COMMON;
             series.addAll(distinct);
@@ -127,17 +106,12 @@ public class ClientRealtimeSCP extends RealtimeSCP {
         log.error("Error fetching distinct series", e);
       }
 
-      setCustomFilter();
       fillSeriesFromHistoryIfNeeded(chartRange);
 
       chartDataLoader.setSeries(series);
-      chartDataLoader.setTopMapSelected(topMapSelected);
+      chartDataLoader.setTopMapSelected(snapshotFilter());
 
-      if (seriesType == SeriesType.CUSTOM) {
-        initializeWithSeriesTable();
-      } else {
-        initializeGUI();
-      }
+      initializeGUI();
 
       try {
         chartDataLoader.loadDataFromBdbToDeque(
@@ -210,17 +184,6 @@ public class ClientRealtimeSCP extends RealtimeSCP {
     }
   }
 
-  protected void initializeWithSeriesTable() {
-    this.setLayout(new BorderLayout());
-    this.add(stackedChart.getChartPanel(), BorderLayout.CENTER);
-    this.add(seriesSelectionPanel, BorderLayout.EAST);
-
-    seriesSelectionPanel.setLegendVisible(seriesTableLegendVisible);
-
-    this.revalidate();
-    this.repaint();
-  }
-
   private ChartRange getBeginEndRange() {
     long serverDateTime = System.currentTimeMillis() - config.getQueryInfo().getDeltaLocalServerTime();
     long beginRange = serverDateTime - getRangeRealTime(config.getChartInfo());
@@ -243,11 +206,6 @@ public class ClientRealtimeSCP extends RealtimeSCP {
     } catch (Exception e) {
       log.error("Error reloading data", e);
     }
-  }
-
-  @Override
-  public Map<CProfile, LinkedHashSet<String>> getFilter() {
-    return topMapSelected;
   }
 
   @Override
@@ -310,41 +268,29 @@ public class ClientRealtimeSCP extends RealtimeSCP {
 
       seriesType = SeriesType.CUSTOM;
 
-      int showSeries = SHOW_SERIES;
-      if (topMapSelected != null && topMapSelected.containsKey(config.getMetric().getYAxis())) {
-        List<String> combined = new ArrayList<>(topMapSelected.get(config.getMetric().getYAxis()));
-        for (String value : distinct) {
-          if (!combined.contains(value)) {
-            combined.add(value);
-          }
-        }
-        distinct = combined;
-        showSeries = topMapSelected.get(config.getMetric().getYAxis()).size();
-      }
+      List<String> preselected = getSelectedSeriesFromFilter(topMapSelected);
 
       List<GanttColumnCount> ganttColumns = getGanttColumns(dStore,
                                                             config.getQueryInfo().getName(),
                                                             config.getMetric().getYAxis(),
                                                             chartRange);
 
-      List<String> tableDistinct = distinct;
-      int tableShowSeries = showSeries;
+      List<String> selectedSeries = resolveSelectedSeries(
+          distinct,
+          ganttColumns,
+          SHOW_SERIES,
+          preselected
+      );
 
       runOnEdt(() -> {
-        if (seriesSelectionPanel == null) {
-          seriesSelectionPanel = new SeriesSelectionPanel(this::runAction);
-        }
-
-        seriesSelectionPanel.initializeTable(tableDistinct, ganttColumns, tableShowSeries);
-
         series.clear();
-        series.addAll(getCheckBoxSelected());
-        setCustomFilter();
+        series.addAll(selectedSeries);
+        applyCustomSeriesFilter(selectedSeries);
 
         chartDataLoader.setSeries(series);
-        chartDataLoader.setTopMapSelected(topMapSelected);
+        chartDataLoader.setTopMapSelected(snapshotFilter());
 
-        initializeWithSeriesTable();
+        initializeGUI();
       });
     } catch (BeginEndWrongOrderException e) {
       log.error("Error reinitializing chart", e);
@@ -373,80 +319,6 @@ public class ClientRealtimeSCP extends RealtimeSCP {
           chartRange.getBegin(),
           chartRange.getEnd()
       );
-    }
-  }
-
-  @Override
-  protected void onApplySelectionStart() {
-    dataUpdateLock.lock();
-    disablePlotUpdates();
-  }
-
-  @Override
-  protected void onApplySelectionFinish() {
-    try {
-      enablePlotUpdates();
-    } finally {
-      if (dataUpdateLock.isHeldByCurrentThread()) {
-        dataUpdateLock.unlock();
-      }
-    }
-  }
-
-  protected void applySelection(Set<String> newSelection) {
-    clearSeriesColor();
-
-    series.clear();
-    series.addAll(newSelection);
-
-    setCustomFilter();
-
-    if (topMapSelected.get(config.getMetric().getYAxis()).isEmpty()) {
-      topMapSelected.putIfAbsent(config.getMetric().getYAxis(), new LinkedHashSet<>(newSelection));
-    } else {
-      topMapSelected.get(config.getMetric().getYAxis()).clear();
-      topMapSelected.get(config.getMetric().getYAxis()).addAll(newSelection);
-    }
-
-    chartDataLoader.setSeries(series);
-    chartDataLoader.setTopMapSelected(topMapSelected);
-
-    if (detailAndAnalyzeHolder != null) {
-      detailAndAnalyzeHolder.detailAction().cleanMainPanel();
-    }
-
-    reloadDataForCurrentRange();
-
-    if (detailAndAnalyzeHolder != null) {
-      detailAndAnalyzeHolder.detailAction().cleanMainPanel();
-      detailAndAnalyzeHolder.customAction().setCustomSeriesFilter(topMapSelected, getSeriesColorMap());
-    }
-  }
-
-  @Override
-  protected void applyEmptySelection() {
-    super.applyEmptySelection();
-    if (topMapSelected != null) {
-      topMapSelected.computeIfAbsent(config.getMetric().getYAxis(), k -> new LinkedHashSet<>()).clear();
-      chartDataLoader.setTopMapSelected(topMapSelected);
-      dataHandler.setFilter(topMapSelected);
-    }
-  }
-
-  protected void setCustomFilter() {
-    if (seriesType == SeriesType.CUSTOM) {
-      Set<String> newSelection = new HashSet<>(getCheckBoxSelected());
-
-      if (topMapSelected != null) {
-        topMapSelected.clear();
-        topMapSelected.putIfAbsent(config.getMetric().getYAxis(), new LinkedHashSet<>(newSelection));
-      } else {
-        topMapSelected = new HashMap<>() {{
-          put(config.getMetric().getYAxis(), new LinkedHashSet<>(newSelection));
-        }};
-      }
-
-      dataHandler.setFilter(topMapSelected);
     }
   }
 

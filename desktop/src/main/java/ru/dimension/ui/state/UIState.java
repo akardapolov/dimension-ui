@@ -30,11 +30,15 @@ public enum UIState {
   private static final String SHOW_CONFIG = "SHOW_CONFIG";
   private static final String SHOW_CONFIG_ALL = "SHOW_CONFIG_ALL";
 
+  private static final String AUTO_DETAIL_CONFIG = "AUTO_DETAIL_CONFIG";
+
   private static final String TIME_RANGE_FUNCTION = "TIME_RANGE_FUNCTION";
   private static final String NORM_FUNCTION = "NORM_FUNCTION";
 
   private static final String CHART_CARD_STATE = "CHART_CARD_STATE";
   private static final String CHART_CARD_STATE_ALL = "CHART_CARD_STATE_ALL";
+
+  private static final String CHART_COLLAPSED = "CHART_COLLAPSED";
 
   private final ConcurrentMap<String, ParameterStore> globalStateMap = new ConcurrentHashMap<>();
   private final ConcurrentMap<ChartKey, ParameterStore> stateMap = new ConcurrentHashMap<>();
@@ -282,6 +286,25 @@ public enum UIState {
     return store != null ? store.get(SHOW_CONFIG_ALL, Boolean.class) : null;
   }
 
+  public void putAutoDetailConfig(ChartKey key,
+                                  AutoDetailConfig config) {
+    getOrCreateParameterStore(key).put(AUTO_DETAIL_CONFIG, config);
+  }
+
+  public AutoDetailConfig getAutoDetailConfig(ChartKey key) {
+    ParameterStore store = stateMap.get(key);
+    return store != null ? store.get(AUTO_DETAIL_CONFIG, AutoDetailConfig.class) : null;
+  }
+
+  public AutoDetailConfig getOrCreateAutoDetailConfig(ChartKey key) {
+    AutoDetailConfig config = getAutoDetailConfig(key);
+    if (config == null) {
+      config = new AutoDetailConfig();
+      putAutoDetailConfig(key, config);
+    }
+    return config;
+  }
+
   private ParameterStore getOrCreateParameterStore(AdHocKey key) {
     return adHocStateMap.computeIfAbsent(key, k -> new ParameterStore());
   }
@@ -354,5 +377,15 @@ public enum UIState {
   public ChartCardState getChartCardState(AdHocKey key) {
     ParameterStore store = adHocStateMap.get(key);
     return store != null ? store.get(CHART_CARD_STATE, ChartCardState.class) : null;
+  }
+
+  public void putChartCollapsed(ChartKey key,
+                                boolean collapsed) {
+    getOrCreateParameterStore(key).put(CHART_COLLAPSED, collapsed);
+  }
+
+  public Boolean getChartCollapsed(ChartKey key) {
+    ParameterStore store = stateMap.get(key);
+    return store != null ? store.get(CHART_COLLAPSED, Boolean.class) : null;
   }
 }

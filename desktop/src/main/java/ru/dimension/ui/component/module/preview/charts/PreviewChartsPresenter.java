@@ -170,6 +170,7 @@ public class PreviewChartsPresenter implements MessageAction, CollectStartStopLi
 
     view.addChartCard(taskPane, (module, error) -> {
       if (error != null) {
+        taskPane.dispose();
         DialogHelper.showErrorDialog("Failed to load chart: " + error.getMessage(), "Error", error);
         return;
       }
@@ -212,6 +213,7 @@ public class PreviewChartsPresenter implements MessageAction, CollectStartStopLi
     logChartAction(message.action(), cProfile);
     log.info("Remove task pane: {}", taskPane.getTitle());
     view.removeChartCard(taskPane);
+    taskPane.dispose();
 
     if (charts.isEmpty()) {
       model.getChartPanes().remove(key, charts);
@@ -261,6 +263,7 @@ public class PreviewChartsPresenter implements MessageAction, CollectStartStopLi
           dialogChartModule.isReadyRealTimeUpdate()) {
         try {
           dialogChartModule.loadData();
+          dialogChartModule.refreshAutoDetail();
         } catch (Exception e) {
           log.error("Error loading data in dialog", e);
         }

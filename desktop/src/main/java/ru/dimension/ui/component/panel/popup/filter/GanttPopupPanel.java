@@ -50,6 +50,7 @@ import ru.dimension.ui.component.broker.MessageBroker.Action;
 import ru.dimension.ui.component.broker.MessageBroker.Block;
 import ru.dimension.ui.component.broker.MessageBroker.Module;
 import ru.dimension.ui.component.broker.MessageBroker.Panel;
+import ru.dimension.ui.helper.ColorHelper;
 import ru.dimension.ui.helper.LogHelper;
 import ru.dimension.ui.helper.PGHelper;
 import ru.dimension.ui.helper.ProgressBarHelper;
@@ -92,6 +93,10 @@ public class GanttPopupPanel extends GanttCommon {
   @Setter
   private Map<String, Color> seriesColorMap = new HashMap<>();
 
+  private final ColorHelper colorHelper;
+
+  private CProfile currentColumn;
+
   @Setter
   @Getter
   private JXTable currentTable;
@@ -105,14 +110,21 @@ public class GanttPopupPanel extends GanttCommon {
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
   public GanttPopupPanel(MessageBroker.Component component) {
+    this(component, null);
+  }
+
+  public GanttPopupPanel(MessageBroker.Component component,
+                         ColorHelper colorHelper) {
     super();
 
     this.component = component;
+    this.colorHelper = colorHelper;
 
     PGHelper.cellXYRemainder(this, new JPanel(), false);
   }
 
   public void loadData(CProfile column, Map<String, Color> seriesColorMap) {
+    this.currentColumn = column;
     final JXTable[] tableHolder = new JXTable[1];
 
     SwingTaskRunner.runWithProgress(
@@ -125,6 +137,7 @@ public class GanttPopupPanel extends GanttCommon {
               JScrollPane scrollPane = getJScrollPane(tableHolder[0], 10);
               PGHelper.cellXYRemainder(this, scrollPane, false);
               this.currentTable = tableHolder[0];
+              updateCurrentTableCheckboxes();
             };
           } else {
             tableHolder[0] = getTopJXTable(column, seriesColorMap);
@@ -132,6 +145,7 @@ public class GanttPopupPanel extends GanttCommon {
               JScrollPane scrollPane = getJScrollPane(tableHolder[0], 10);
               PGHelper.cellXYRemainder(this, scrollPane, false);
               this.currentTable = tableHolder[0];
+              updateCurrentTableCheckboxes();
             };
           }
         },
@@ -165,10 +179,11 @@ public class GanttPopupPanel extends GanttCommon {
     filterSelectedMap.computeIfAbsent(cProfile, k -> new LinkedHashSet<>());
 
     List<GanttColumn> ganttColumnList = loadGanttData(cProfile);
+    Map<String, Color> resolvedColors = resolveSeriesColorMap(ganttColumnList);
 
     DrawingScale drawingScale = new DrawingScale();
 
-    JXTable jxTable = loadGantt(cProfile, ganttColumnList, seriesColorMap, drawingScale, 5, 20);
+    JXTable jxTable = loadGantt(cProfile, ganttColumnList, resolvedColors, drawingScale, 5, 20);
     if (jxTable != null) {
       jxTable.getColumnExt(ColumnNames.NAME.ordinal()).setVisible(true);
 
@@ -187,6 +202,32 @@ public class GanttPopupPanel extends GanttCommon {
     }
 
     return jxTable;
+  }
+
+  private Map<String, Color> resolveSeriesColorMap(List<GanttColumn> ganttColumnList) {
+    Map<String, Color> resolved = new HashMap<>();
+    if (seriesColorMap != null) {
+      resolved.putAll(seriesColorMap);
+    }
+    if (colorHelper == null || chartKey == null || chartKey.getProfileTaskQueryKey() == null) {
+      return resolved;
+    }
+    String colorProfileName = chartKey.getProfileTaskQueryKey().getColorProfileName();
+    for (GanttColumn ganttColumn : ganttColumnList) {
+      if (ganttColumn == null || ganttColumn.getGantt() == null) {
+        continue;
+      }
+      for (String key : ganttColumn.getGantt().keySet()) {
+        if (key != null && !resolved.containsKey(key)) {
+          try {
+            resolved.put(key, colorHelper.getColor(colorProfileName, key));
+          } catch (Exception e) {
+            log.warn("Could not resolve series color for {}", key, e);
+          }
+        }
+      }
+    }
+    return resolved;
   }
 
   private List<GanttColumn> loadGanttData(CProfile column)
@@ -350,9 +391,37 @@ public class GanttPopupPanel extends GanttCommon {
     this.repaint();
 
     currentTable = null;
+    currentColumn = null;
     filterSelectedMap.clear();
 
     notifyFilterChanged();
+  }
+
+  public void applyFilterSelection(Map<CProfile, LinkedHashSet<String>> filters) {
+    filterSelectedMap.clear();
+    if (filters != null) {
+      filters.forEach((profile, values) -> filterSelectedMap.put(
+          profile,
+          values == null ? new LinkedHashSet<>() : new LinkedHashSet<>(values)
+      ));
+    }
+    updateCurrentTableCheckboxes();
+    notifyFilterChanged();
+  }
+
+  private void updateCurrentTableCheckboxes() {
+    if (currentTable == null || currentColumn == null) {
+      return;
+    }
+    LinkedHashSet<String> selected = filterSelectedMap.get(currentColumn);
+    for (int row = 0; row < currentTable.getModel().getRowCount(); row++) {
+      Object value = currentTable.getModel().getValueAt(row, 1);
+      boolean checked = selected != null
+          && value != null
+          && selected.contains(value.toString());
+      currentTable.getModel().setValueAt(checked, row, 2);
+    }
+    currentTable.repaint();
   }
 
   public void clearAllFilters() {

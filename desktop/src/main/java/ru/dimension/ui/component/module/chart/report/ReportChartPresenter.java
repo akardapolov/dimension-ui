@@ -85,12 +85,6 @@ public class ReportChartPresenter extends BaseUnitPresenter<ReportChartView>
   @Override
   protected void updateChartInternal(Map<String, Color> seriesColorMap,
                                      Map<CProfile, LinkedHashSet<String>> topMapSelected) {
-    updateChartInternal(seriesColorMap, topMapSelected, false);
-  }
-
-  private void updateChartInternal(Map<String, Color> seriesColorMap,
-                                   Map<CProfile, LinkedHashSet<String>> topMapSelected,
-                                   boolean preserveFilterPanel) {
     SwingTaskRunner.runWithProgress(
         view.getHistoryChartPanel(),
         executor,
@@ -105,6 +99,7 @@ public class ReportChartPresenter extends BaseUnitPresenter<ReportChartView>
 
           disposeChart();
           chart = createChartInstance(topMapSelected);
+          attachFilterSync(view.getHistoryFilterPanel());
 
           if (seriesColorMap != null) {
             chart.loadSeriesColor(metric, seriesColorMap);
@@ -129,9 +124,6 @@ public class ReportChartPresenter extends BaseUnitPresenter<ReportChartView>
           ChartRange chartRange = getChartRange(chart.getConfig().getChartInfo());
           view.getHistoryFilterPanel().setDataSource(model.getDStore(), metric, chartRange.getBegin(), chartRange.getEnd());
 
-          if (seriesColorMap == null && !preserveFilterPanel) {
-            view.getHistoryFilterPanel().clearFilterPanel();
-          }
           view.getHistoryFilterPanel().setSeriesColorMap(chart.getSeriesColorMap());
           view.getHistoryFilterPanel().getMetric().setGroupFunction(chart.getConfig().getMetric().getGroupFunction());
 
@@ -139,8 +131,8 @@ public class ReportChartPresenter extends BaseUnitPresenter<ReportChartView>
             addChartToPanel(chart);
             addDetailToPanel(detail);
 
-            boolean isCustom = chart.getSeriesType() == SeriesType.CUSTOM;
-            view.getHistoryFilterPanel().setEnabled(!isCustom);
+            view.getHistoryFilterPanel().setEnabled(true);
+            syncFilterPanel(view.getHistoryFilterPanel());
           };
         },
         e -> log.error("Error creating/updating report history chart", e),
@@ -365,11 +357,7 @@ public class ReportChartPresenter extends BaseUnitPresenter<ReportChartView>
     Map<String, Color> seriesColorMap = message.parameters().get("seriesColorMap");
 
     if (Panel.HISTORY.equals(panel)) {
-      if (!view.getHistoryFilterPanel().hasActiveFilters()) {
-        updateChartInternal(null, null, true);
-      } else {
-        handleFilterChange(topMapSelected, seriesColorMap);
-      }
+      handleFilterChange(topMapSelected, seriesColorMap);
     }
   }
 }

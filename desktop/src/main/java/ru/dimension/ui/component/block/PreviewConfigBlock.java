@@ -55,9 +55,13 @@ public class PreviewConfigBlock extends JPanel {
     add(Box.createRigidArea(new Dimension(5, 0)));
     add(legendPanel);
     add(Box.createHorizontalGlue());
-    add(configShowHidePanel);
-    add(Box.createHorizontalGlue());
-    add(collapseCardPanel);
+    if (configShowHidePanel != null) {
+      add(configShowHidePanel);
+      add(Box.createHorizontalGlue());
+    }
+    if (collapseCardPanel != null) {
+      add(collapseCardPanel);
+    }
     if (clearButton != null) {
       add(Box.createRigidArea(new Dimension(5, 0)));
       add(clearButton);

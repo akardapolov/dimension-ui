@@ -6,6 +6,7 @@ import static ru.dimension.ui.laf.LafColorGroup.TABLE_FONT;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -18,7 +19,10 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,6 +74,8 @@ public abstract class RawDataPanelCommon extends JPanel {
 
   private static final int TRIANGLE_SIZE = 8;
 
+  private static final int PREFERRED_WIDTH = 400;
+
   private final TableInfo tableInfo;
   private final CProfile cProfile;
 
@@ -96,6 +102,8 @@ public abstract class RawDataPanelCommon extends JPanel {
   protected boolean hasData = false;
 
   protected BatchResultSet batchResultSet;
+
+  private final Deque<List<List<Object>>> fetchBatches = new ArrayDeque<>();
 
   private final JCheckBox transposeCheckBox;
   private final RawDataTransposePanel transposePanel;
@@ -179,7 +187,7 @@ public abstract class RawDataPanelCommon extends JPanel {
     this.findNextButton = new JButton("Next " + fetchSize + " rows");
     this.findNextButton.addActionListener(e -> {
       log.info("Fetch next batch of {} rows..", fetchSize);
-      loadToModel(batchResultSet.next() ? batchResultSet.getObject() : Collections.emptyList());
+      loadNextFetchBatch();
     });
 
     this.transposeCheckBox = new JCheckBox("Transpose");
@@ -239,6 +247,15 @@ public abstract class RawDataPanelCommon extends JPanel {
         titledBorder, new EmptyBorder(4, 4, 4, 4)));
 
     this.add(searchablePanel, BorderLayout.CENTER);
+  }
+
+  @Override
+  public Dimension getPreferredSize() {
+    Dimension preferred = super.getPreferredSize();
+    if (preferred.width > PREFERRED_WIDTH) {
+      return new Dimension(PREFERRED_WIDTH, preferred.height);
+    }
+    return new Dimension(preferred);
   }
 
   private void toggleTranspose() {
@@ -477,8 +494,8 @@ public abstract class RawDataPanelCommon extends JPanel {
       rowCount = rowCount + rawData.size();
       jLabelRowCount.setText("Rows: " + rowCount);
 
-      rawData.forEach(row -> {
-        Object[] rawObj = row.toArray();
+      for (int i = rawData.size() - 1; i >= 0; i--) {
+        Object[] rawObj = rawData.get(i).toArray();
 
         timeStampIndex.forEach(cProfile -> {
           if (cProfile.getCsType().isTimeStamp()) {
@@ -488,7 +505,7 @@ public abstract class RawDataPanelCommon extends JPanel {
         });
 
         tableModel.addRow(rawObj);
-      });
+      }
     }
 
     computeAndUpdateFilterPercentages();
@@ -500,6 +517,31 @@ public abstract class RawDataPanelCommon extends JPanel {
     }
 
     table.packAll();
+  }
+
+  protected void loadFirstFetchBatchReversed() {
+    if (batchResultSet == null) {
+      return;
+    }
+
+    List<List<List<Object>>> batches = new ArrayList<>();
+    while (batchResultSet.next()) {
+      List<List<Object>> batch = batchResultSet.getObject();
+      if (batch != null && !batch.isEmpty()) {
+        batches.add(batch);
+      }
+    }
+
+    hasData = !batches.isEmpty();
+    Collections.reverse(batches);
+    fetchBatches.addAll(batches);
+
+    loadNextFetchBatch();
+  }
+
+  private void loadNextFetchBatch() {
+    List<List<Object>> batch = fetchBatches.pollFirst();
+    loadToModel(batch != null ? batch : Collections.emptyList());
   }
 
   protected String getDate(long l) {

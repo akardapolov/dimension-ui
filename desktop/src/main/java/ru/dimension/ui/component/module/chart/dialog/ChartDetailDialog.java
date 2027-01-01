@@ -117,14 +117,22 @@ public class ChartDetailDialog extends JDialog {
     Window anchor = parent instanceof Window w
         ? w
         : (parent == null ? null : SwingUtilities.getWindowAncestor(parent));
-    if (anchor == null || !anchor.isShowing()) return;
+    if (anchor == null || !anchor.isShowing()) {
+      anchor = null;
+    }
 
-    int width = anchor.getWidth() - PADDING * 2;
-    int height = anchor.getHeight() - PADDING;
-
-    setSize(Math.max(width, MIN_WIDTH), Math.max(height, MIN_HEIGHT));
-    clampToScreen();
-    setLocationRelativeTo(anchor);
+    if (anchor != null) {
+      int width = anchor.getWidth() - PADDING * 2;
+      int height = anchor.getHeight() - PADDING;
+      setSize(Math.max(width, MIN_WIDTH), Math.max(height, MIN_HEIGHT));
+      clampToScreen();
+      setLocationRelativeTo(anchor);
+    } else {
+      Rectangle usable = usableScreenBounds();
+      setSize(Math.max(usable.width - PADDING * 2, MIN_WIDTH),
+              Math.max(usable.height - PADDING, MIN_HEIGHT));
+      setLocationRelativeTo(null);
+    }
   }
 
   private void clampToScreen() {

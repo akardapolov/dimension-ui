@@ -60,6 +60,7 @@ public class PRChartView extends BaseUnitView {
           realTimeFunctionPanel,
           realTimeRangePanel,
           realTimeLegendPanel,
+          realTimeFilterPanel,
           realTimeActionPanel,
           detailsButton,
           realTimeCollectStatusPanel

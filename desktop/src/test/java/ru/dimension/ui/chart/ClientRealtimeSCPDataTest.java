@@ -5,10 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static ru.dimension.ui.component.chart.HelperChart.SHOW_SERIES;
 
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import lombok.extern.log4j.Log4j2;
 import org.junit.jupiter.api.Test;
@@ -351,6 +356,66 @@ public class ClientRealtimeSCPDataTest extends AbstractBackendDataTest {
   }
 
   @Test
+  public void customModeFilterSelectsExactSeriesTest() {
+    TestDataSet dataSet = TestDataFactory.manyEnums(40);
+    TProfile tProfile = createProfileAndLoad(dataSet);
+    ChartConfig config = buildChartConfig(tProfile, GatherDataMode.BY_CLIENT_JDBC);
+    CProfile yAxis = config.getMetric().getYAxis();
+    LinkedHashSet<String> selected = new LinkedHashSet<>(List.of("3", "17"));
+    Map<CProfile, LinkedHashSet<String>> filter = Map.of(yAxis, selected);
+
+    ClientRealtimeSCP scp = createSCPWithFilter(tProfile, filter);
+    scp.initialize();
+
+    assertEquals(SeriesType.CUSTOM, scp.getSeriesType());
+    assertNotNull(scp.getFilter());
+    assertEquals(selected, scp.getFilter().get(yAxis));
+    assertEquals(selected, scp.getSeriesColorMap().keySet());
+    assertEquals(2, scp.getChartDataset().getSeriesCount());
+  }
+
+  @Test
+  public void customModeWithoutFilterSelectsTopSeriesTest() {
+    TestDataSet dataSet = TestDataFactory.manyEnums(40);
+    TProfile tProfile = createProfileAndLoad(dataSet);
+    ClientRealtimeSCP scp = createSCP(tProfile);
+    scp.initialize();
+
+    assertEquals(SeriesType.CUSTOM, scp.getSeriesType());
+    assertNotNull(scp.getFilter());
+    CProfile yAxis = scp.getConfig().getMetric().getYAxis();
+    LinkedHashSet<String> selected = scp.getFilter().get(yAxis);
+    assertNotNull(selected);
+    assertEquals(SHOW_SERIES, selected.size());
+    assertEquals(selected, scp.getSeriesColorMap().keySet());
+    assertEquals(SHOW_SERIES, scp.getChartDataset().getSeriesCount());
+  }
+
+  @Test
+  public void customModePreservesOtherDimensionFiltersTest() {
+    TestDataSet dataSet = TestDataFactory.manyEnums(40);
+    TProfile tProfile = createProfileAndLoad(dataSet);
+    ChartConfig config = buildChartConfig(tProfile, GatherDataMode.BY_CLIENT_JDBC);
+    CProfile yAxis = config.getMetric().getYAxis();
+    CProfile valueRaw = tProfile.getCProfiles().stream()
+        .filter(profile -> profile.getColName().equals("VALUE_RAW"))
+        .findFirst()
+        .orElseThrow();
+    LinkedHashSet<String> selectedSeries = new LinkedHashSet<>(List.of("3", "17"));
+    LinkedHashSet<String> selectedRaw = new LinkedHashSet<>(List.of("3"));
+    Map<CProfile, LinkedHashSet<String>> filter = new HashMap<>();
+    filter.put(yAxis, selectedSeries);
+    filter.put(valueRaw, selectedRaw);
+
+    ClientRealtimeSCP scp = createSCPWithFilter(tProfile, filter);
+    scp.initialize();
+
+    assertEquals(SeriesType.CUSTOM, scp.getSeriesType());
+    assertEquals(selectedSeries, scp.getFilter().get(yAxis));
+    assertEquals(selectedRaw, scp.getFilter().get(valueRaw));
+  }
+
+  @Test
   public void reinitializeChartInCustomModeTest() {
     TestDataSet dataSet = TestDataFactory.normalData();
     TProfile tProfile = createProfileAndLoad(dataSet);
@@ -361,6 +426,28 @@ public class ClientRealtimeSCPDataTest extends AbstractBackendDataTest {
 
     assertEquals(SeriesType.CUSTOM, scp.getSeriesType());
     assertNotNull(scp.getFilter());
+  }
+
+  @Test
+  public void customModeReinitializationNotifiesFilterSyncListener() throws Exception {
+    TestDataSet dataSet = TestDataFactory.normalData();
+    TProfile tProfile = createProfileAndLoad(dataSet);
+    ClientRealtimeSCP scp = createSCP(tProfile);
+    CountDownLatch latch = new CountDownLatch(1);
+    AtomicReference<Map<CProfile, LinkedHashSet<String>>> received = new AtomicReference<>();
+    scp.setFilterSyncListener(filter -> {
+      received.set(filter);
+      latch.countDown();
+    });
+    scp.initialize();
+
+    scp.reinitializeChartInCustomMode();
+
+    assertTrue(latch.await(5, TimeUnit.SECONDS));
+    assertNotNull(received.get());
+    CProfile yAxis = scp.getConfig().getMetric().getYAxis();
+    assertNotNull(received.get().get(yAxis));
+    assertFalse(received.get().get(yAxis).isEmpty());
   }
 
   @Test

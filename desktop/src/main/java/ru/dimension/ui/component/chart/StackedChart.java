@@ -271,6 +271,10 @@ public class StackedChart implements SelectionChangeListener<XYCursor>, DynamicC
 
   public void clearSeriesColor() {
     this.externalSeriesColor.clear();
+    clearSeriesData();
+  }
+
+  public void clearSeriesData() {
     this.internalSeriesColor.clear();
     this.seriesIndexMap.clear();
     this.hoveredSeriesKey = null;

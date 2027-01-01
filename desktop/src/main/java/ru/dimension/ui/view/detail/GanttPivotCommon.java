@@ -13,6 +13,7 @@ import ext.egantt.drawing.painter.context.BasicPainterContext;
 import ext.egantt.swing.GanttDrawingPartHelper;
 import ext.egantt.swing.GanttTable;
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -38,6 +39,7 @@ public abstract class GanttPivotCommon extends JPanel {
 
   protected static final String TEXT_PAINTER = "TxtPainter";
   protected static final int DIVIDER_LOCATION = 200;
+  protected static final int MAX_SCROLL_PREFERRED_WIDTH = 400;
 
   protected final TableInfo tableInfo;
   protected final CProfile cProfile;
@@ -70,7 +72,16 @@ public abstract class GanttPivotCommon extends JPanel {
     JScrollPane jScrollPane = new JScrollPane(
         ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
         ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
-    );
+    ) {
+      @Override
+      public Dimension getPreferredSize() {
+        Dimension preferred = super.getPreferredSize();
+        if (preferred.width > MAX_SCROLL_PREFERRED_WIDTH) {
+          return new Dimension(MAX_SCROLL_PREFERRED_WIDTH, preferred.height);
+        }
+        return preferred;
+      }
+    };
     jScrollPane.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
     jScrollPane.setViewportView(jxTable);
     jScrollPane.setVerticalScrollBar(jScrollPane.getVerticalScrollBar());

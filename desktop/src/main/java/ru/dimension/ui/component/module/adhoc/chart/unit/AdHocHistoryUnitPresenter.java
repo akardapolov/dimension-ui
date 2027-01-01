@@ -84,7 +84,14 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
 
   @Override
   public void updateChart() {
-    updateChartInternal(null, null);
+    if (view.getHistoryFilterPanel().hasActiveFilters()) {
+      updateChartInternal(
+          view.getHistoryFilterPanel().getSeriesColorMap(),
+          view.getHistoryFilterPanel().getActiveFilters()
+      );
+    } else {
+      updateChartInternal(null, null);
+    }
   }
 
   public void refreshAxisSettings() {
@@ -189,6 +196,9 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
           }
 
           chart = createChartInstance(topMapSelected);
+          chart.setFilterSyncListener(filter ->
+              view.getHistoryFilterPanel().syncActiveFilters(filter)
+          );
 
           if (seriesColorMap != null) {
             chart.loadSeriesColor(model.getMetric(), seriesColorMap);
@@ -213,16 +223,15 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
 
           ChartRange chartRange = getChartRangeAdHoc(chart.getConfig().getChartInfo());
           view.getHistoryFilterPanel().setDataSource(model.getDStore(), metric, chartRange.getBegin(), chartRange.getEnd());
-          if (seriesColorMap == null) {
-            view.getHistoryFilterPanel().clearFilterPanel();
-          }
           view.getHistoryFilterPanel().setSeriesColorMap(chart.getSeriesColorMap());
           view.getHistoryFilterPanel().getMetric().setGroupFunction(chart.getConfig().getMetric().getGroupFunction());
 
           return () -> {
             addChartAndDetailToPanels();
-            boolean isCustom = chart.getSeriesType() == SeriesType.CUSTOM;
-            view.getHistoryFilterPanel().setEnabled(!isCustom);
+            view.getHistoryFilterPanel().setEnabled(true);
+            if (chart != null) {
+              view.getHistoryFilterPanel().syncActiveFilters(chart.getFilter());
+            }
           };
         },
         e -> log.error("Error creating/updating ad-hoc history chart", e),
@@ -395,7 +404,6 @@ public class AdHocHistoryUnitPresenter implements UnitPresenter, HelperChart {
         chart.getjFreeChart().getLegend().setVisible(visibility);
       }
       chart.setLegendTitleVisible(visibility);
-      chart.setSeriesTableLegendVisible(visibility);
 
       chart.clearSelectionRegion();
 

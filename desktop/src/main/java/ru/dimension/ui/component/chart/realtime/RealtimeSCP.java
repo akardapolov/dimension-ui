@@ -1,17 +1,10 @@
 package ru.dimension.ui.component.chart.realtime;
 
-import java.awt.BorderLayout;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.log4j.Log4j2;
 import org.jfree.chart.util.IDetailPanel;
-import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.ui.component.chart.ChartConfig;
-import ru.dimension.ui.component.chart.FunctionDataHandler;
 import ru.dimension.ui.component.chart.SCP;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.state.CollectHealthTracker;
@@ -21,8 +14,6 @@ public abstract class RealtimeSCP extends SCP {
 
   protected final AtomicBoolean reinitInProgress = new AtomicBoolean(false);
   protected final ReentrantLock dataUpdateLock = new ReentrantLock();
-
-  protected FunctionDataHandler dataHandler;
 
   private int consecutiveLoadErrors = 0;
 
@@ -44,19 +35,6 @@ public abstract class RealtimeSCP extends SCP {
     }
     consecutiveLoadErrors++;
     CollectHealthTracker.getInstance().onError(profileTaskQueryKey, e.toString());
-  }
-
-  protected List<String> getCheckBoxSelected() {
-    if (seriesSelectionPanel == null) {
-      return new ArrayList<>();
-    }
-    return seriesSelectionPanel.getCheckBoxSelected();
-  }
-
-  protected void initializeWithSeriesTable() {
-    this.setLayout(new BorderLayout());
-    this.add(stackedChart.getChartPanel(), BorderLayout.CENTER);
-    this.add(seriesSelectionPanel, BorderLayout.EAST);
   }
 
   protected abstract void reloadDataForCurrentRange();
@@ -102,8 +80,6 @@ public abstract class RealtimeSCP extends SCP {
       log.error("Error scheduling chart reinitialization", e);
     }
   }
-
-  public abstract Map<CProfile, LinkedHashSet<String>> getFilter();
 
   @Override
   public void addChartListenerReleaseMouse(IDetailPanel iDetailPanel) {

@@ -34,7 +34,6 @@ public class RawDataFilterStrip extends JPanel {
   private static final int OVERFLOW_BUTTON_WIDTH = 36;
   private static final int POPUP_MAX_HEIGHT = 300;
   private static final int POPUP_WIDTH = 220;
-  private static final int MIN_PERCENT_BUTTON_WIDTH = 32;
 
   private final LinkedHashMap<String, Color> seriesColorMap = new LinkedHashMap<>();
   private final LinkedHashMap<String, Double> seriesPercentMap = new LinkedHashMap<>();

@@ -1,6 +1,7 @@
 package ru.dimension.ui.chart;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static ru.dimension.ui.component.chart.HelperChart.THRESHOLD_SERIES;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import ru.dimension.db.exception.EnumByteExceedException;
 import ru.dimension.db.exception.SqlColMetadataException;
+import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.db.model.profile.TProfile;
 import ru.dimension.ui.component.chart.ChartConfig;
 import ru.dimension.ui.component.chart.realtime.ServerRealtimeSCP;
@@ -65,6 +67,7 @@ public class ServerRealtimeSCPTest extends AbstractBackendTest {
 
     // Verify automatic switch to custom mode
     assertEquals(SeriesType.CUSTOM, serverRealtimeSCP.getSeriesType());
+    assertCustomFilterPopulated(serverRealtimeSCP);
   }
 
   @Test
@@ -93,7 +96,13 @@ public class ServerRealtimeSCPTest extends AbstractBackendTest {
     // Verify custom mode activation
     assertEquals(SeriesType.CUSTOM, serverRealtimeSCP.getSeriesType());
 
-    // Verify UI components exist
-    assertNotNull(serverRealtimeSCP.getSeriesSearch());
+    assertCustomFilterPopulated(serverRealtimeSCP);
+  }
+
+  private void assertCustomFilterPopulated(ServerRealtimeSCP scp) {
+    assertNotNull(scp.getFilter());
+    CProfile yAxis = config.getMetric().getYAxis();
+    assertNotNull(scp.getFilter().get(yAxis));
+    assertFalse(scp.getFilter().get(yAxis).isEmpty());
   }
 }

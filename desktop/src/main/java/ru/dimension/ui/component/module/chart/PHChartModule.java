@@ -49,11 +49,12 @@ public class PHChartModule extends JXTaskPane implements IHistoryPreviewChart {
                        QueryInfo queryInfo,
                        ChartInfo chartInfo,
                        TableInfo tableInfo,
-                       SqlQueryState sqlQueryState,
-                       DStore dStore,
-                       DetailChartContext detailContext) {
+                        SqlQueryState sqlQueryState,
+                        DStore dStore,
+                        DetailChartContext detailContext,
+                        boolean shortMode) {
     this.model = new PHChartModel(chartKey, key, metric, queryInfo, chartInfo, tableInfo, sqlQueryState, dStore);
-    this.view = new PHChartView(component, PreviewMode.DETAIL);
+    this.view = new PHChartView(component, PreviewMode.DETAIL, shortMode);
     this.presenter = new PHChartPresenter(component, model, view, executor, detailContext);
     this.presenter.initializePresenter();
     this.presenter.initializeCharts();
@@ -69,7 +70,10 @@ public class PHChartModule extends JXTaskPane implements IHistoryPreviewChart {
   public Runnable initializeUI() {
     view.getConfigChartSplitPane().setBorder(GUIHelper.getConfigureBorder(1));
 
-    return () -> PGHelper.cellXYRemainder(this, view.getConfigChartSplitPane(), 1, false);
+    return () -> {
+      PGHelper.cellXYRemainder(this, view.getConfigChartSplitPane(), 1, false);
+      presenter.attachShortModeInteractions(view.getChartPanel());
+    };
   }
 
   public void loadData() { }
@@ -88,6 +92,10 @@ public class PHChartModule extends JXTaskPane implements IHistoryPreviewChart {
 
   public void handleHistoryCustomRange(ChartRange range) {
     presenter.handleHistoryCustomRange(range);
+  }
+
+  public void refreshChartData(ChartRange range) {
+    presenter.refreshChartData(range);
   }
 
   public void handleChartConfigState(ChartConfigState chartConfigState) {

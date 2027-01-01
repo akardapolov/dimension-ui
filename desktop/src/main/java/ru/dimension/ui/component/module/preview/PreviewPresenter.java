@@ -51,7 +51,7 @@ public class PreviewPresenter {
 
   private boolean showLegend = true;
   private boolean showConfig = true;
-  private boolean isExpand = true;
+  private ChartCardState cardState = ChartCardState.COLLAPSE_ALL;
 
   public PreviewPresenter(PreviewModel model,
                           PreviewView view,
@@ -99,8 +99,21 @@ public class PreviewPresenter {
     this.showConfig = showConfig != null ? showConfig : true;
     view.getConfigShowHidePanel().setSelected(this.showConfig);
 
+    restoreCollapseState();
     updateCharts();
     view.setCheckboxChangeListener(this::handleCheckboxChange);
+  }
+
+  private void restoreCollapseState() {
+    ChartCardState saved = UIState.INSTANCE.getChartCardStateAll(collapseStateKey());
+    if (saved != null) {
+      this.cardState = saved;
+    }
+    view.getCollapseCardPanel().setState(this.cardState);
+  }
+
+  private String collapseStateKey() {
+    return component.name() + ":" + model.getKey();
   }
 
   private void setupListeners() {
@@ -222,10 +235,41 @@ public class PreviewPresenter {
     model.getChartModules().values().forEach(module -> module.handleChartConfigState(state));
   }
 
+  public void refreshBreakdownRange(long begin, long end) {
+    model.getChartInfo().setRangeHistory(RangeHistory.CUSTOM);
+    model.getChartInfo().setCustomBegin(begin);
+    model.getChartInfo().setCustomEnd(end);
+
+    ChartRange chartRange = new ChartRange(begin, end);
+    model.getChartModules().values().forEach(chart -> {
+      if (chart instanceof IHistoryPreviewChart historyChart) {
+        historyChart.refreshChartData(chartRange);
+      }
+    });
+  }
+
   private void handleCollapseCardChange(ChartCardState state) {
     log.info("Set card state in {} to: {}", component.name(), state);
-    this.isExpand = ChartCardState.EXPAND_ALL.equals(state);
-    model.getChartModules().values().forEach(module -> module.setCollapsed(isExpand));
+    this.cardState = state;
+    UIState.INSTANCE.putChartCardStateAll(collapseStateKey(), state);
+    boolean collapsed = ChartCardState.EXPAND_ALL.equals(state);
+    model.getChartModules().values().forEach(module -> module.setCollapsed(collapsed));
+  }
+
+  private boolean resolveCollapsed(ChartKey chartKey) {
+    Boolean saved = chartKey != null ? UIState.INSTANCE.getChartCollapsed(chartKey) : null;
+    return saved != null ? saved : ChartCardState.EXPAND_ALL.equals(cardState);
+  }
+
+  private void attachCollapsePersistence(IPreviewChart taskPane, ChartKey chartKey) {
+    if (chartKey == null) {
+      return;
+    }
+    taskPane.asTaskPane().addPropertyChangeListener("collapsed", evt -> {
+      if (evt.getNewValue() instanceof Boolean collapsed) {
+        UIState.INSTANCE.putChartCollapsed(chartKey, collapsed);
+      }
+    });
   }
 
   private void updateCharts() {
@@ -309,10 +353,15 @@ public class PreviewPresenter {
       phModule.setDetailDialogConsumer(detailDialogHandler());
     }
 
+    attachCollapsePersistence(taskPane, chartKey);
+
+    final ChartKey collapseChartKey = chartKey;
+
     view.setColumnSelected(metric.getYAxis().getColName(), false);
 
     view.addChartCard(taskPane, (module, error) -> {
       if (error != null) {
+        taskPane.dispose();
         log.error("Failed to load preview chart", error);
         return;
       }
@@ -323,7 +372,7 @@ public class PreviewPresenter {
       }
       module.handleLegendChange(showLegend ? ChartLegendState.SHOW : ChartLegendState.HIDE);
       module.handleChartConfigState(showConfig ? ChartConfigState.SHOW : ChartConfigState.HIDE);
-      module.setCollapsed(!isExpand);
+      module.setCollapsed(resolveCollapsed(collapseChartKey));
 
       if (reveal && !view.isPickAllInProgress()) {
         view.revealChartCard(module);

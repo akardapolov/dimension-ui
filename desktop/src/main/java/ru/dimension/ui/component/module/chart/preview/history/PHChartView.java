@@ -2,12 +2,15 @@ package ru.dimension.ui.component.module.chart.preview.history;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.Window;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.event.ActionListener;
 import javax.swing.JButton;
+import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
+import javax.swing.WindowConstants;
 import lombok.Getter;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.ui.component.block.HistoryConfigBlock;
@@ -26,6 +29,9 @@ import ru.dimension.ui.helper.DetailsButtonHint;
 @Log4j2
 @Getter
 public class PHChartView extends BaseUnitView {
+  private static final int SHORT_CHART_HEIGHT = 240;
+  private static final int SHORT_CHART_MIN_HEIGHT = 180;
+
   private final MessageBroker.Component component;
 
   private final FunctionPanel historyFunctionPanel;
@@ -38,13 +44,22 @@ public class PHChartView extends BaseUnitView {
   private final JButton detailsButton;
 
   private final PreviewMode previewMode;
+  @Getter
+  private final boolean shortMode;
 
   private final HistoryConfigBlock historyConfigBlock;
 
+  private JDialog settingsDialog;
+
   public PHChartView(MessageBroker.Component component, PreviewMode previewMode) {
+    this(component, previewMode, false);
+  }
+
+  public PHChartView(MessageBroker.Component component, PreviewMode previewMode, boolean shortMode) {
     super(LayoutMode.CONFIG_CHART_ONLY);
     this.component = component;
     this.previewMode = previewMode;
+    this.shortMode = shortMode;
 
     this.historyTimeRangeFunctionPanel = new TimeRangeFunctionPanel();
     this.historyNormFunctionPanel = new NormFunctionPanel();
@@ -67,15 +82,22 @@ public class PHChartView extends BaseUnitView {
     getConfigPanel().setLayout(new BorderLayout());
     getConfigPanel().add(historyConfigBlock, BorderLayout.CENTER);
 
-    getConfigChartSplitPane().setDividerLocation(historyConfigBlock.getPreferredSize().height);
-
-    SwingUtilities.invokeLater(() -> {
+    if (shortMode) {
+      getConfigPanel().remove(historyConfigBlock);
+      getConfigChartSplitPane().setPreferredSize(new Dimension(0, SHORT_CHART_HEIGHT));
+      getConfigChartSplitPane().setMinimumSize(new Dimension(0, SHORT_CHART_MIN_HEIGHT));
+      setChartConfigState(false);
+    } else {
       getConfigChartSplitPane().setDividerLocation(historyConfigBlock.getPreferredSize().height);
-      log.info("Breakdown config block: pref={}, actual={}, divider={}",
-               historyConfigBlock.getPreferredSize(),
-               historyConfigBlock.getSize(),
-               getConfigChartSplitPane().getDividerLocation());
-    });
+
+      SwingUtilities.invokeLater(() -> {
+        getConfigChartSplitPane().setDividerLocation(historyConfigBlock.getPreferredSize().height);
+        log.info("Breakdown config block: pref={}, actual={}, divider={}",
+                 historyConfigBlock.getPreferredSize(),
+                 historyConfigBlock.getSize(),
+                 getConfigChartSplitPane().getDividerLocation());
+      });
+    }
   }
 
   private JLabel getBoldLabel(String text) {
@@ -90,6 +112,9 @@ public class PHChartView extends BaseUnitView {
   }
 
   public void setChartConfigState(boolean visible) {
+    if (shortMode && visible) {
+      return;
+    }
     if (visible) {
       getConfigChartSplitPane().getTopComponent().setVisible(true);
       getConfigChartSplitPane().setDividerLocation(historyConfigBlock.getPreferredSize().height);
@@ -99,6 +124,29 @@ public class PHChartView extends BaseUnitView {
     }
     getConfigChartSplitPane().revalidate();
     getConfigChartSplitPane().repaint();
+  }
+
+  public void showSettingsDialog(Component anchor) {
+    if (settingsDialog == null) {
+      Window owner = anchor != null ? SwingUtilities.getWindowAncestor(anchor) : null;
+      settingsDialog = owner != null
+          ? new JDialog(owner, "Chart settings")
+          : new JDialog((java.awt.Frame) null, "Chart settings");
+      settingsDialog.setModal(false);
+      settingsDialog.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
+      settingsDialog.setLayout(new BorderLayout());
+      settingsDialog.add(historyConfigBlock, BorderLayout.CENTER);
+      settingsDialog.pack();
+    }
+
+    settingsDialog.setLocationRelativeTo(anchor);
+    settingsDialog.setVisible(true);
+  }
+
+  public void hideSettingsDialog() {
+    if (settingsDialog != null) {
+      settingsDialog.setVisible(false);
+    }
   }
 
   public void setDetailsButtonAction(ActionListener listener) {

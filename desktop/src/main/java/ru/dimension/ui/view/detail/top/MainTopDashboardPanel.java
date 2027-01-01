@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.SwingUtilities;
 import javax.swing.JViewport;
 import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
@@ -94,6 +95,72 @@ public class MainTopDashboardPanel extends GanttPanel implements ListSelectionLi
     gbl.done();
 
     return jPanel;
+  }
+
+  public void refreshAuto(long newBegin, long newEnd) {
+    this.begin = newBegin;
+    this.end = newEnd;
+
+    executorService.submit(() -> {
+      try {
+        JXTable table = columnTable.table();
+        int viewRow = table.getSelectedRow();
+
+        if (viewRow >= 0) {
+          int modelRow = table.convertRowIndexToModel(viewRow);
+          ColumnRow selectedItem = columnTable.model().itemAt(modelRow);
+          if (selectedItem != null) {
+            refreshSelectedDimension(selectedItem.getName());
+            return;
+          }
+        }
+
+        refreshAllDimensions();
+      } catch (Exception exception) {
+        log.catching(exception);
+      }
+    });
+  }
+
+  private void refreshSelectedDimension(String colName) {
+    SwingUtilities.invokeLater(() ->
+        GUIHelper.addToJSplitPane(jSplitPane, ProgressBarHelper.createProgressBar("Loading, please wait..."),
+                                  JSplitPane.RIGHT, DIVIDER_LOCATION));
+
+    try {
+      CProfile firstLevelGroupBy = tableInfo.getCProfiles().stream()
+          .filter(f -> f.getColName().equalsIgnoreCase(colName))
+          .findFirst()
+          .orElseThrow();
+
+      List<GanttColumn> ganttColumnList = loadGanttData(firstLevelGroupBy);
+
+      DrawingScale drawingScale = new DrawingScale();
+
+      JXTable jxTable = loadGantt(firstLevelGroupBy, ganttColumnList, seriesColorMap, drawingScale, 100, 23);
+
+      SwingUtilities.invokeLater(() ->
+          GUIHelper.addToJSplitPane(jSplitPane, GUIHelper.getJScrollPane(jxTable), JSplitPane.RIGHT, 200));
+
+    } catch (Exception exception) {
+      log.catching(exception);
+    }
+  }
+
+  private void refreshAllDimensions() {
+    SwingUtilities.invokeLater(() ->
+        GUIHelper.addToJSplitPane(jSplitPane, ProgressBarHelper.createProgressBar("Loading, please wait..."),
+                                  JSplitPane.RIGHT, DIVIDER_LOCATION));
+
+    try {
+      JPanel dimensionPanel = dimensionTop();
+
+      SwingUtilities.invokeLater(() ->
+          GUIHelper.addToJSplitPane(jSplitPane, dimensionPanel, JSplitPane.RIGHT, DIVIDER_LOCATION));
+
+    } catch (Exception exception) {
+      log.catching(exception);
+    }
   }
 
   protected JScrollPane loadDimensionTop() {

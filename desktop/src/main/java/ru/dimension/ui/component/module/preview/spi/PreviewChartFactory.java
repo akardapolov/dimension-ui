@@ -33,8 +33,12 @@ public interface PreviewChartFactory {
   }
 
   static PreviewChartFactory history(DetailChartContext detailContext) {
+    return history(detailContext, false);
+  }
+
+  static PreviewChartFactory history(DetailChartContext detailContext, boolean shortMode) {
     return (component, chartKey, key, metric, queryInfo, chartInfo, tableInfo, sqlQueryState, dStore) ->
-        new PHChartModule(component, chartKey, (ProfileTaskQueryKey) key, metric, queryInfo, chartInfo, tableInfo, sqlQueryState, dStore, detailContext);
+        new PHChartModule(component, chartKey, (ProfileTaskQueryKey) key, metric, queryInfo, chartInfo, tableInfo, sqlQueryState, dStore, detailContext, shortMode);
   }
 
   static PreviewChartFactory history() {

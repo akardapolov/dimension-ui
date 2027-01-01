@@ -1,15 +1,12 @@
 package ru.dimension.ui.component.chart.history;
 
-import java.awt.BorderLayout;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import lombok.Getter;
 import lombok.extern.log4j.Log4j2;
 import org.jfree.chart.util.IDetailPanel;
 import ru.dimension.db.core.DStore;
@@ -19,10 +16,8 @@ import ru.dimension.db.exception.SqlColMetadataException;
 import ru.dimension.db.model.output.GanttColumnCount;
 import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.ui.component.chart.ChartConfig;
-import ru.dimension.ui.component.chart.FunctionDataHandler;
 import ru.dimension.ui.component.chart.HelperChart;
 import ru.dimension.ui.component.chart.SCP;
-import ru.dimension.ui.component.chart.SeriesSelectionPanel;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.chart.ChartRange;
 import ru.dimension.ui.model.function.GroupFunction;
@@ -30,10 +25,6 @@ import ru.dimension.ui.model.view.SeriesType;
 
 @Log4j2
 public class HistoryAdHocSCP extends SCP {
-
-  protected FunctionDataHandler dataHandler;
-  @Getter
-  protected Map<CProfile, LinkedHashSet<String>> topMapSelected;
 
   public HistoryAdHocSCP(DStore dStore,
                          ChartConfig config,
@@ -44,16 +35,7 @@ public class HistoryAdHocSCP extends SCP {
     super.setDStore(dStore);
 
     this.dataHandler = initFunctionDataHandler(profileTaskQueryKey, config.getMetric(), config.getQueryInfo(), dStore);
-
-    if (topMapSelected != null) {
-      if (topMapSelected.values().stream().allMatch(LinkedHashSet::isEmpty)) {
-        this.topMapSelected = null;
-        this.dataHandler.setFilter(null);
-      } else {
-        this.topMapSelected = topMapSelected;
-        this.dataHandler.setFilter(topMapSelected);
-      }
-    }
+    applyInitialFilter(topMapSelected);
   }
 
   @Override
@@ -75,27 +57,22 @@ public class HistoryAdHocSCP extends SCP {
         if (useCustom) {
           seriesType = SeriesType.CUSTOM;
 
-          int showSeries = SHOW_SERIES;
-
-          if (seriesSelectionPanel == null) {
-            seriesSelectionPanel = new SeriesSelectionPanel(this::runAction);
-          }
-
           List<GanttColumnCount> ganttColumns = getGanttColumns(dStore,
                                                                 config.getQueryInfo().getName(),
                                                                 config.getMetric().getYAxis(),
                                                                 chartRange);
 
-          seriesSelectionPanel.initializeTable(distinct, ganttColumns, showSeries);
-
-          List<String> checkBoxSelected = seriesSelectionPanel.getCheckBoxSelected();
-          this.topMapSelected = new HashMap<>() {{
-            put(config.getMetric().getYAxis(), new LinkedHashSet<>(checkBoxSelected));
-          }};
-          this.dataHandler.setFilter(topMapSelected);
+          List<String> preselected = getSelectedSeriesFromFilter(topMapSelected);
+          List<String> selectedSeries = resolveSelectedSeries(
+              distinct,
+              ganttColumns,
+              SHOW_SERIES,
+              preselected
+          );
+          applyCustomSeriesFilter(selectedSeries);
 
           series.clear();
-          series.addAll(checkBoxSelected);
+          series.addAll(selectedSeries);
         } else {
           seriesType = SeriesType.COMMON;
           series.addAll(distinct);
@@ -112,11 +89,7 @@ public class HistoryAdHocSCP extends SCP {
 
     initializeDateAxis(chartRange.getBegin(), chartRange.getEnd());
 
-    if (SeriesType.CUSTOM.equals(seriesType)) {
-      initializeWithSeriesTable();
-    } else {
-      initializeGUI();
-    }
+    initializeGUI();
   }
 
   private List<GanttColumnCount> getGanttColumns(DStore dStore,
@@ -128,54 +101,6 @@ public class HistoryAdHocSCP extends SCP {
     } catch (SqlColMetadataException | BeginEndWrongOrderException | GanttColumnNotSupportedException e) {
       log.error("Error fetching gantt counts", e);
       return Collections.emptyList();
-    }
-  }
-
-  private void initializeWithSeriesTable() {
-    this.setLayout(new BorderLayout());
-    this.add(stackedChart.getChartPanel(), BorderLayout.CENTER);
-    this.add(seriesSelectionPanel, BorderLayout.EAST);
-
-    seriesSelectionPanel.setLegendVisible(seriesTableLegendVisible);
-
-    this.revalidate();
-    this.repaint();
-  }
-
-  protected void applySelection(Set<String> newSelection) {
-    clearSeriesColor();
-    series.clear();
-    series.addAll(newSelection);
-
-    if (topMapSelected == null) {
-      topMapSelected = new HashMap<>();
-      dataHandler.setFilter(topMapSelected);
-    }
-    LinkedHashSet<String> selected =
-        topMapSelected.computeIfAbsent(config.getMetric().getYAxis(), k -> new LinkedHashSet<>());
-    selected.clear();
-    selected.addAll(newSelection);
-
-    ChartRange chartRange = getChartRangeExact(config.getChartInfo());
-
-    if (detailAndAnalyzeHolder != null) {
-      detailAndAnalyzeHolder.detailAction().cleanMainPanel();
-    }
-
-    loadDataHistoryCommon(chartRange);
-
-    if (detailAndAnalyzeHolder != null) {
-      detailAndAnalyzeHolder.detailAction().cleanMainPanel();
-      detailAndAnalyzeHolder.customAction().setCustomSeriesFilter(topMapSelected, getSeriesColorMap());
-    }
-  }
-
-  @Override
-  protected void applyEmptySelection() {
-    super.applyEmptySelection();
-    if (topMapSelected != null) {
-      topMapSelected.computeIfAbsent(config.getMetric().getYAxis(), k -> new LinkedHashSet<>()).clear();
-      dataHandler.setFilter(topMapSelected);
     }
   }
 

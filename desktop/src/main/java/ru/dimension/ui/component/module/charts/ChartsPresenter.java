@@ -280,6 +280,7 @@ public class ChartsPresenter implements MessageAction, CollectStartStopListener 
       if (val.isReadyRealTimeUpdate()) {
         try {
           val.loadData();
+          val.refreshAutoDetail();
         } catch (Exception e) {
           log.error("Error loading data for chart: {}", val.getTitle(), e);
         }

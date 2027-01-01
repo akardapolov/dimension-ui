@@ -36,6 +36,7 @@ import ru.dimension.ui.model.view.RangeHistory;
 import ru.dimension.ui.model.view.SeriesType;
 import ru.dimension.ui.state.ChartKey;
 import ru.dimension.ui.state.UIState;
+import ru.dimension.ui.view.detail.DetailDashboardPanel;
 
 @Log4j2
 public class HistoryUnitPresenter extends BaseUnitPresenter<HistoryUnitView> implements HelperChart {
@@ -54,6 +55,7 @@ public class HistoryUnitPresenter extends BaseUnitPresenter<HistoryUnitView> imp
     initializeFromState();
     setupHandlers();
     initializeFilterPanel();
+    initializeActionPanel();
   }
 
   public void initializeIfNeeded() {
@@ -84,6 +86,16 @@ public class HistoryUnitPresenter extends BaseUnitPresenter<HistoryUnitView> imp
 
   private void initializeFilterPanel() {
     view.getHistoryFilterPanel().initializeChartPanel(model.getChartKey(), model.getTableInfo(), Panel.HISTORY);
+  }
+
+  private void initializeActionPanel() {
+    view.getHistoryActionPanel().init(model.getChartKey(), model.getTableInfo(), this::handleActionConfigChange, false);
+  }
+
+  private void handleActionConfigChange() {
+    if (detail instanceof DetailDashboardPanel detailDashboardPanel) {
+      detailDashboardPanel.forceAutoRefresh();
+    }
   }
 
   private void initializeFromState() {
@@ -177,6 +189,7 @@ public class HistoryUnitPresenter extends BaseUnitPresenter<HistoryUnitView> imp
 
           disposeChart();
           chart = createChartInstance(topMapSelected);
+          attachFilterSync(view.getHistoryFilterPanel());
 
           if (seriesColorMap != null) {
             chart.loadSeriesColor(metric, seriesColorMap);
@@ -202,17 +215,14 @@ public class HistoryUnitPresenter extends BaseUnitPresenter<HistoryUnitView> imp
           ChartRange chartRange = getChartRange(chart.getConfig().getChartInfo());
           view.getHistoryFilterPanel().setDataSource(model.getDStore(), metric, chartRange.getBegin(), chartRange.getEnd());
 
-          if (seriesColorMap == null) {
-            view.getHistoryFilterPanel().clearFilterPanel();
-          }
           view.getHistoryFilterPanel().setSeriesColorMap(chart.getSeriesColorMap());
           view.getHistoryFilterPanel().getMetric().setGroupFunction(chart.getConfig().getMetric().getGroupFunction());
           return () -> {
             addChartToPanel(chart);
             addDetailToPanel(detail);
 
-            boolean isCustom = chart.getSeriesType() == SeriesType.CUSTOM;
-            view.getHistoryFilterPanel().setEnabled(!isCustom);
+            view.getHistoryFilterPanel().setEnabled(true);
+            syncFilterPanel(view.getHistoryFilterPanel());
 
             view.getHistoryConfigChartDetail().revalidate();
             view.getHistoryConfigChartDetail().repaint();

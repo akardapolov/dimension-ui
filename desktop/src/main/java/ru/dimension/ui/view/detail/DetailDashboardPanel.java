@@ -33,7 +33,6 @@ import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.db.model.profile.cstype.CType;
 import ru.dimension.db.model.profile.table.BType;
 import ru.dimension.ui.component.broker.MessageBroker;
-import ru.dimension.ui.component.chart.ChartConfig;
 import ru.dimension.ui.component.chart.SCP;
 import ru.dimension.ui.component.module.PreviewModule;
 import ru.dimension.ui.component.module.analyze.DetailAction;
@@ -56,8 +55,13 @@ import ru.dimension.ui.model.info.gui.ChartInfo;
 import ru.dimension.ui.model.view.RangeHistory;
 import ru.dimension.ui.model.view.SeriesType;
 import ru.dimension.ui.state.ChartKey;
+import ru.dimension.ui.state.AutoDetailConfig;
+import ru.dimension.ui.state.BreakdownDisplayMode;
+import ru.dimension.ui.state.RawDisplayMode;
 import ru.dimension.ui.state.SqlQueryState;
+import ru.dimension.ui.state.UIState;
 import ru.dimension.ui.view.detail.pivot.MainPivotDashboardPanel;
+import ru.dimension.ui.view.detail.raw.RawBatchPanel;
 import ru.dimension.ui.view.detail.raw.RawDataDashboardPanel;
 import ru.dimension.ui.view.detail.top.MainTopDashboardPanel;
 
@@ -93,7 +97,24 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
 
   private final ScheduledExecutorService scheduledExecutorService = Executors.newScheduledThreadPool(10);
 
+  private JTabbedPane currentTabs;
+  private MainTopDashboardPanel currentTopPanel;
+  private MainPivotDashboardPanel currentPivotPanel;
+  private JLabel currentRangeLabel;
+  private JPanel currentRawPlaceholder;
+  private JPanel currentBreakdownPlaceholder;
+  private JPanel currentPercentilePlaceholder;
+  private PreviewModule currentBreakdownModule;
+
+  private volatile long detailBegin;
+  private volatile long detailEnd;
+
   private int lastSelectedTabIndex = 0;
+
+  private long lastSelectionBegin = 0L;
+  private long lastSelectionEnd = 0L;
+  private long lastAutoRefreshAt = 0L;
+  private long selectionAnchorTimestamp = 0L;
 
   public DetailDashboardPanel(UnitView unitView,
                               ChartKey chartKey,
@@ -142,6 +163,14 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
   }
 
   private void clearPanel() {
+    currentTabs = null;
+    currentTopPanel = null;
+    currentPivotPanel = null;
+    currentRangeLabel = null;
+    currentRawPlaceholder = null;
+    currentBreakdownPlaceholder = null;
+    currentPercentilePlaceholder = null;
+    currentBreakdownModule = null;
     mainPanel.removeAll();
     mainPanel.repaint();
     mainPanel.revalidate();
@@ -149,10 +178,62 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
 
   @Override
   public void loadDataToDetail(long begin, long end) {
+    this.lastSelectionBegin = begin;
+    this.lastSelectionEnd = end;
+    this.lastAutoRefreshAt = System.currentTimeMillis();
+    long latest = latestTimestamp();
+    this.selectionAnchorTimestamp = latest > 0 ? latest : end;
     executorService.submit(() -> loadDetailData(begin, end));
   }
 
+  public void requestAutoRefresh() {
+    AutoDetailConfig autoConfig = UIState.INSTANCE.getAutoDetailConfig(chartKey);
+    if (autoConfig == null || !autoConfig.isDetailAuto()) {
+      return;
+    }
+    if (lastSelectionEnd <= lastSelectionBegin) {
+      return;
+    }
+    lastAutoRefreshAt = System.currentTimeMillis();
+    long[] window = resolveAutoWindow();
+    executorService.submit(() -> refreshDetailData(window[0], window[1]));
+  }
+
+  public void forceAutoRefresh() {
+    if (lastSelectionEnd <= lastSelectionBegin) {
+      return;
+    }
+    lastAutoRefreshAt = System.currentTimeMillis();
+    long[] window = resolveAutoWindow();
+    executorService.submit(() -> refreshDetailData(window[0], window[1]));
+  }
+
+  private long[] resolveAutoWindow() {
+    long latest = latestTimestamp();
+    long anchor = selectionAnchorTimestamp > 0 ? selectionAnchorTimestamp : lastSelectionEnd;
+    long shift = Math.max(0L, latest - anchor);
+    return new long[]{lastSelectionBegin + shift, lastSelectionEnd + shift};
+  }
+
+  private long latestTimestamp() {
+    try {
+      return sqlQueryState.getLastTimestamp(chartKey.getProfileTaskQueryKey());
+    } catch (Exception e) {
+      log.warn("Could not resolve latest timestamp for auto detail window", e);
+      return 0L;
+    }
+  }
+
   private void loadDetailData(long begin, long end) {
+    currentTopPanel = null;
+    currentPivotPanel = null;
+    currentRangeLabel = null;
+    currentRawPlaceholder = null;
+    currentBreakdownPlaceholder = null;
+    currentPercentilePlaceholder = null;
+    currentBreakdownModule = null;
+    this.detailBegin = begin;
+    this.detailEnd = end;
     mainPanel.removeAll();
     mainPanel.add(ProgressBarHelper.createProgressBar("Loading, please wait..."));
     mainPanel.repaint();
@@ -165,12 +246,13 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
 
       addTopTab(tabs, begin, end, actualTopMapSelected);
       addPivotTab(tabs, begin, end);
-      addRawTab(tabs, begin, end);
+      addRawTab(tabs);
       addRangeTab(tabs, begin, end);
-      addBreakdownTab(tabs, begin, end, actualTopMapSelected);
-      addPercentileTab(tabs, begin, end, actualTopMapSelected);
+      addBreakdownTab(tabs, actualTopMapSelected);
+      addPercentileTab(tabs, actualTopMapSelected);
 
       displayTabs(tabs);
+      currentTabs = tabs;
       tabs.addChangeListener(e -> {
         JTabbedPane source = (JTabbedPane) e.getSource();
         lastSelectedTabIndex = source.getSelectedIndex();
@@ -179,6 +261,38 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
     } catch (Exception exception) {
       log.catching(exception);
     }
+  }
+
+  private void refreshDetailData(long begin, long end) {
+    JTabbedPane tabs = this.currentTabs;
+    MainTopDashboardPanel topPanel = this.currentTopPanel;
+
+    if (tabs == null || topPanel == null) {
+      loadDetailData(begin, end);
+      return;
+    }
+
+    MainPivotDashboardPanel pivotPanel = this.currentPivotPanel;
+    if (pivotPanel != null) {
+      pivotPanel.refreshAuto(begin, end);
+    }
+    topPanel.refreshAuto(begin, end);
+
+    this.detailBegin = begin;
+    this.detailEnd = end;
+    refreshRawTab(tabs, begin, end);
+    refreshBreakdownTab(begin, end);
+    refreshPercentileTab(tabs, begin, end);
+    updateRangeLabel(begin, end);
+  }
+
+  private void updateRangeLabel(long begin, long end) {
+    JLabel rangeLabel = this.currentRangeLabel;
+    if (rangeLabel == null) {
+      return;
+    }
+    SwingUtilities.invokeLater(() ->
+        rangeLabel.setText(DateHelper.getDateFormattedRange(DateLocale.RU, begin, end, false)));
   }
 
   private void restoreSelectedTab(JTabbedPane tabs) {
@@ -215,13 +329,13 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
     return cType == CType.INT || cType == CType.LONG || cType == CType.FLOAT || cType == CType.DOUBLE;
   }
 
-  private void addPercentileTab(JTabbedPane tabs, long begin, long end,
-                                Map<CProfile, LinkedHashSet<String>> actualTopMapSelected) {
+  private void addPercentileTab(JTabbedPane tabs, Map<CProfile, LinkedHashSet<String>> actualTopMapSelected) {
     if (!isPercentileTabSupported()) {
       return;
     }
 
     JPanel placeholder = new JPanel(new BorderLayout());
+    currentPercentilePlaceholder = placeholder;
     tabs.addTab(TAB_TITLE_PERCENTILE, placeholder);
 
     AtomicBoolean started = new AtomicBoolean(false);
@@ -238,8 +352,25 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
       Consumer<String> pin = classPinListener != null ? classPinListener : className -> {
       };
       source.setComponentAt(index, new PercentileTabPanel(
-          dStore, queryInfo.getName(), metric, begin, end, actualTopMapSelected, pin));
+          dStore, queryInfo.getName(), metric, detailBegin, detailEnd, actualTopMapSelected, pin));
     });
+  }
+
+  private void refreshPercentileTab(JTabbedPane tabs, long begin, long end) {
+    JPanel placeholder = this.currentPercentilePlaceholder;
+    if (placeholder == null) {
+      return;
+    }
+
+    int index = tabs.indexOfTab(TAB_TITLE_PERCENTILE);
+    if (index < 0 || tabs.getComponentAt(index) == placeholder) {
+      return;
+    }
+
+    Consumer<String> pin = classPinListener != null ? classPinListener : className -> {
+    };
+    SwingUtilities.invokeLater(() -> tabs.setComponentAt(index, new PercentileTabPanel(
+        dStore, queryInfo.getName(), metric, begin, end, resolveTopMapSelected(), pin)));
   }
 
   private String[] getTableColumnNames() {
@@ -271,50 +402,77 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
 
   private void addTopTab(JTabbedPane tabs, long begin, long end,
                          Map<CProfile, LinkedHashSet<String>> actualTopMapSelected) {
-    MainTopDashboardPanel mainTopPanel = new MainTopDashboardPanel(
+    currentTopPanel = new MainTopDashboardPanel(
         dStore, scheduledExecutorService, tableInfo, metric, cProfile,
         begin, end, seriesColorMap, seriesType, actualTopMapSelected);
-    tabs.add(TAB_TITLE_TOP, mainTopPanel);
+    tabs.add(TAB_TITLE_TOP, currentTopPanel);
   }
 
   private void addPivotTab(JTabbedPane tabs, long begin, long end) {
     if (GroupFunction.COUNT.equals(metric.getGroupFunction())) {
       if (Objects.isNull(seriesType) || SeriesType.COMMON.equals(seriesType)) {
-        MainPivotDashboardPanel mainPivotPanel = new MainPivotDashboardPanel(
+        currentPivotPanel = new MainPivotDashboardPanel(
             dStore, scheduledExecutorService, tableInfo, metric,
-            cProfile, begin, end, seriesColorMap);
-        tabs.add(TAB_TITLE_PIVOT, mainPivotPanel);
+            cProfile, begin, end, seriesColorMap, chartKey);
+        tabs.add(TAB_TITLE_PIVOT, currentPivotPanel);
       }
     }
   }
 
-  private void addRawTab(JTabbedPane tabs, long begin, long end) {
+  private void addRawTab(JTabbedPane tabs) {
     JPanel rawPlaceholder = new JPanel(new BorderLayout());
+    currentRawPlaceholder = rawPlaceholder;
     tabs.addTab(TAB_TITLE_RAW, rawPlaceholder);
 
-    tabs.addChangeListener(e -> handleRawTabSelection(e, rawPlaceholder, begin, end));
+    tabs.addChangeListener(e -> handleRawTabSelection(e, rawPlaceholder));
   }
 
   private void addRangeTab(JTabbedPane tabs, long begin, long end) {
-    String rangeSeparator = DateHelper.getDateFormattedRange(DateLocale.RU, begin, end, false);
-
     int separatorIndex = tabs.getTabCount();
     tabs.addTab("", new JPanel());
     tabs.setEnabledAt(separatorIndex, false);
-    tabs.setTabComponentAt(separatorIndex, createTextSeparator(rangeSeparator));
+    currentRangeLabel = new JLabel(DateHelper.getDateFormattedRange(DateLocale.RU, begin, end, false));
+    tabs.setTabComponentAt(separatorIndex, createTextSeparator(currentRangeLabel));
   }
 
-  private void addBreakdownTab(JTabbedPane tabs, long begin, long end,
-                               Map<CProfile, LinkedHashSet<String>> actualTopMapSelected) {
+  private void addBreakdownTab(JTabbedPane tabs, Map<CProfile, LinkedHashSet<String>> actualTopMapSelected) {
     JPanel breakdownPlaceholder = new JPanel(new BorderLayout());
+    currentBreakdownPlaceholder = breakdownPlaceholder;
     tabs.addTab(TAB_TITLE_BREAKDOWN, breakdownPlaceholder);
 
-    ChartInfo chartInfoCopy = createCustomRangeChartInfo(begin, end);
-    ChartConfig config = buildChartConfig(chartInfoCopy);
-    RunMode runMode = resolveRunMode();
-    DetailChartContext detailContext = new DetailChartContext(seriesColorMap, actualTopMapSelected);
+    tabs.addChangeListener(e -> handleTabSelection(e, breakdownPlaceholder));
+  }
 
-    tabs.addChangeListener(e -> handleTabSelection(e, breakdownPlaceholder, chartInfoCopy, config, runMode, detailContext));
+  private void refreshRawTab(JTabbedPane tabs, long begin, long end) {
+    JPanel placeholder = this.currentRawPlaceholder;
+    if (placeholder == null) {
+      return;
+    }
+
+    int index = tabs.indexOfTab(TAB_TITLE_RAW);
+    if (index < 0 || tabs.getComponentAt(index) == placeholder) {
+      return;
+    }
+
+    AutoDetailConfig autoConfig = UIState.INSTANCE.getAutoDetailConfig(chartKey);
+    RawDisplayMode rawDisplayMode = autoConfig != null ? autoConfig.getRawDisplayMode() : RawDisplayMode.TABLE;
+
+    if (RawDisplayMode.AGGREGATED.equals(rawDisplayMode)
+        && tabs.getComponentAt(index) instanceof RawBatchPanel rawBatchPanel) {
+      rawBatchPanel.refreshAuto(begin, end);
+      return;
+    }
+
+    initializeRawTab(tabs, index, placeholder, begin, end);
+  }
+
+  private void refreshBreakdownTab(long begin, long end) {
+    PreviewModule module = this.currentBreakdownModule;
+    if (module == null) {
+      return;
+    }
+
+    SwingUtilities.invokeLater(() -> module.refreshBreakdownRange(begin, end));
   }
 
   private ChartInfo createCustomRangeChartInfo(long begin, long end) {
@@ -332,7 +490,7 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
     return RunMode.REALTIME;
   }
 
-  private void handleRawTabSelection(javax.swing.event.ChangeEvent e, JPanel rawPlaceholder, long begin, long end) {
+  private void handleRawTabSelection(javax.swing.event.ChangeEvent e, JPanel rawPlaceholder) {
     JTabbedPane sourceTabbedPane = (JTabbedPane) e.getSource();
     int selectedIndex = sourceTabbedPane.getSelectedIndex();
 
@@ -344,13 +502,11 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
         && sourceTabbedPane.getComponentAt(selectedIndex) == rawPlaceholder;
 
     if (isRawTab) {
-      initializeRawTab(sourceTabbedPane, selectedIndex, rawPlaceholder, begin, end);
+      initializeRawTab(sourceTabbedPane, selectedIndex, rawPlaceholder, detailBegin, detailEnd);
     }
   }
 
-  private void handleTabSelection(javax.swing.event.ChangeEvent e, JPanel breakdownPlaceholder,
-                                  ChartInfo chartInfoCopy, ChartConfig config, RunMode runMode,
-                                  DetailChartContext detailContext) {
+  private void handleTabSelection(javax.swing.event.ChangeEvent e, JPanel breakdownPlaceholder) {
     JTabbedPane sourceTabbedPane = (JTabbedPane) e.getSource();
     int selectedIndex = sourceTabbedPane.getSelectedIndex();
 
@@ -362,7 +518,7 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
         && sourceTabbedPane.getComponentAt(selectedIndex) == breakdownPlaceholder;
 
     if (isBreakdownTab) {
-      initializeBreakdownTab(sourceTabbedPane, selectedIndex, breakdownPlaceholder, chartInfoCopy, config, runMode, detailContext);
+      initializeBreakdownTab(sourceTabbedPane, selectedIndex, breakdownPlaceholder, detailBegin, detailEnd);
     }
   }
 
@@ -385,11 +541,21 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
             ? seriesColorMap
             : null;
 
-        final RawDataDashboardPanel rawDataPanel = new RawDataDashboardPanel(
-            dStore, tableInfo, cProfile, begin, end, !isRealtimePanel, filterColors);
+        AutoDetailConfig autoConfig = UIState.INSTANCE.getAutoDetailConfig(chartKey);
+        RawDisplayMode rawDisplayMode = autoConfig != null ? autoConfig.getRawDisplayMode() : RawDisplayMode.TABLE;
 
+        JComponent rawComponent;
+        if (RawDisplayMode.AGGREGATED.equals(rawDisplayMode)) {
+          rawComponent = new RawBatchPanel(
+              chartKey, dStore, tableInfo, cProfile, metric, begin, end, seriesColorMap);
+        } else {
+          rawComponent = new RawDataDashboardPanel(
+              dStore, tableInfo, cProfile, begin, end, !isRealtimePanel, filterColors);
+        }
+
+        JComponent componentToAdd = rawComponent;
         SwingUtilities.invokeLater(
-            () -> sourceTabbedPane.setComponentAt(selectedIndex, rawDataPanel));
+            () -> sourceTabbedPane.setComponentAt(selectedIndex, componentToAdd));
       } catch (Exception e) {
         log.error("Failed to initialize Raw tab content", e);
         SwingUtilities.invokeLater(() -> {
@@ -402,20 +568,28 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
   }
 
   private void initializeBreakdownTab(JTabbedPane sourceTabbedPane, int selectedIndex, JPanel breakdownPlaceholder,
-                                      ChartInfo chartInfoCopy, ChartConfig config, RunMode runMode,
-                                      DetailChartContext detailContext) {
+                                      long begin, long end) {
     log.info("Lazy initializing '{}' tab content.", TAB_TITLE_BREAKDOWN);
 
-    breakdownPlaceholder.add(ProgressBarHelper.createProgressBar("Initializing..."), BorderLayout.CENTER);
-    breakdownPlaceholder.revalidate();
-    breakdownPlaceholder.repaint();
+    ChartInfo chartInfoCopy = createCustomRangeChartInfo(begin, end);
+    RunMode runMode = resolveRunMode();
+    DetailChartContext detailContext = new DetailChartContext(seriesColorMap, resolveTopMapSelected());
 
-    ProfileTaskQueryKey key = config.getChartKey().getProfileTaskQueryKey();
+    ProfileTaskQueryKey key = chartKey.getProfileTaskQueryKey();
+
+    AutoDetailConfig autoConfig = UIState.INSTANCE.getAutoDetailConfig(this.chartKey);
+    boolean breakdownShortMode = autoConfig == null
+        || BreakdownDisplayMode.SHORT.equals(autoConfig.getBreakdownDisplayMode());
+    int breakdownColumns = autoConfig != null ? autoConfig.getBreakdownColumns() : 3;
 
     PreviewModule previewModule = new PreviewModule(
-        runMode, key, metric, queryInfo, chartInfoCopy, tableInfo, sqlQueryState, dStore, detailContext);
+        runMode, key, metric, queryInfo, chartInfoCopy, tableInfo, sqlQueryState, dStore, detailContext,
+        breakdownShortMode, breakdownColumns);
 
-    sourceTabbedPane.setComponentAt(selectedIndex, previewModule.getComponent());
+    this.currentBreakdownModule = previewModule;
+
+    SwingUtilities.invokeLater(
+        () -> sourceTabbedPane.setComponentAt(selectedIndex, previewModule.getComponent()));
   }
 
   private void displayTabs(JTabbedPane tabs) {
@@ -432,27 +606,14 @@ public class DetailDashboardPanel extends JPanel implements IDetailPanel, Detail
     seriesColorMap.putAll(newSeriesColorMap);
   }
 
-  private ChartConfig buildChartConfig(ChartInfo chartInfo) {
-    ChartConfig config = new ChartConfig();
-    config.setTitle("");
-    config.setChartKey(chartKey);
-    config.setXAxisLabel(metric.getYAxis().getColName());
-    config.setYAxisLabel("Value");
-    config.setMetric(metric);
-    config.setChartInfo(chartInfo);
-    config.setQueryInfo(queryInfo);
-    return config;
-  }
+  private static JComponent createTextSeparator(JLabel label) {
+    label.setForeground(new Color(0x0A8D0A));
+    label.setFont(scaleFontSize(label.getFont()));
 
-  private static JComponent createTextSeparator(String text) {
     return new JPanel(new BorderLayout()) {
       {
         setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
-
-        JLabel label = new JLabel(text);
-        label.setForeground(new Color(0x0A8D0A));
-        label.setFont(scaleFontSize(label.getFont()));
 
         add(label, BorderLayout.WEST);
 

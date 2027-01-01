@@ -8,6 +8,7 @@ import java.awt.Insets;
 import java.awt.MouseInfo;
 import java.awt.Rectangle;
 import java.awt.Window;
+import java.awt.event.InputEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.Instant;
@@ -114,6 +115,9 @@ public class ConfigPopupPanel extends JPanel implements CustomPopupCloseListener
     contentPanel.addMouseListener(new MouseAdapter() {
       @Override
       public void mouseExited(MouseEvent e) {
+        if ((e.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) != 0) {
+          return;
+        }
         if (!isMouseInPopupArea() && !isMouseInButtonArea()) {
           closePopup();
         }

@@ -40,8 +40,6 @@ import org.jdesktop.swingx.JXTable;
 import org.jdesktop.swingx.JXTaskPaneContainer;
 import org.jdesktop.swingx.JXTitledSeparator;
 import org.jdesktop.swingx.VerticalLayout;
-import org.jdesktop.swingx.plaf.basic.CalendarHeaderHandler;
-import org.jdesktop.swingx.plaf.basic.SpinningCalendarHeaderHandler;
 import org.painlessgridbag.PainlessGridBag;
 import ru.dimension.tt.api.TT;
 import ru.dimension.tt.api.TTRegistry;
@@ -362,9 +360,6 @@ public class PlaygroundView extends JPanel implements ListSelectionListener {
     DateTimePicker picker = new DateTimePicker();
     SimpleDateFormat format = new SimpleDateFormat(DesignHelper.DATE_FORMAT_PATTERN);
     picker.setFormats(format);
-    picker.setTimeFormat(format);
-    javax.swing.UIManager.put(CalendarHeaderHandler.uiControllerID, SpinningCalendarHeaderHandler.class.getName());
-    picker.getMonthView().setZoomable(true);
     return picker;
   }
 

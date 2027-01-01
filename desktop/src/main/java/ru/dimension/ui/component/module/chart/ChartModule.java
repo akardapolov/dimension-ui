@@ -164,4 +164,8 @@ public class ChartModule extends AbstractTabbedModule<ChartModel> {
     realtimeUnitView.applyHeightSettings();
     historyUnitView.applyHeightSettings();
   }
+
+  public void refreshAutoDetail() {
+    presenter.refreshAutoDetail();
+  }
 }

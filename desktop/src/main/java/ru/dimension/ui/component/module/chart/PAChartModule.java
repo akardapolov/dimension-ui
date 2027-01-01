@@ -91,6 +91,11 @@ public class PAChartModule extends JXTaskPane implements IHistoryPreviewChart {
   }
 
   @Override
+  public void refreshChartData(ChartRange range) {
+    presenter.handleHistoryCustomRange(range);
+  }
+
+  @Override
   public void handleChartConfigState(ChartConfigState chartConfigState) {
     presenter.handleChartConfigState(chartConfigState);
   }

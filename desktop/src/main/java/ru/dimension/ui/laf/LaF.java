@@ -223,6 +223,42 @@ public class LaF {
           case DARK -> new Color(0xBB, 0xBB, 0xBB);
         };
       }
+      case RANGE_DURATION_DAYS -> {
+        return switch (lafType) {
+          case DEFAULT, LIGHT -> new Color(0x25, 0x63, 0xEB);
+          case DARK -> new Color(0x60, 0xA5, 0xFA);
+        };
+      }
+      case RANGE_DURATION_HOURS -> {
+        return switch (lafType) {
+          case DEFAULT, LIGHT -> new Color(0xD9, 0x77, 0x06);
+          case DARK -> new Color(0xFB, 0xBF, 0x24);
+        };
+      }
+      case RANGE_DURATION_MINUTES -> {
+        return switch (lafType) {
+          case DEFAULT, LIGHT -> new Color(0x0D, 0x94, 0x88);
+          case DARK -> new Color(0x5E, 0xEA, 0xD4);
+        };
+      }
+      case RANGE_DURATION_DAYS_BACKGROUND -> {
+        return switch (lafType) {
+          case DEFAULT, LIGHT -> new Color(0xEF, 0xF6, 0xFF);
+          case DARK -> new Color(0x24, 0x3B, 0x55);
+        };
+      }
+      case RANGE_DURATION_HOURS_BACKGROUND -> {
+        return switch (lafType) {
+          case DEFAULT, LIGHT -> new Color(0xFF, 0xF7, 0xED);
+          case DARK -> new Color(0x4A, 0x35, 0x20);
+        };
+      }
+      case RANGE_DURATION_MINUTES_BACKGROUND -> {
+        return switch (lafType) {
+          case DEFAULT, LIGHT -> new Color(0xF0, 0xFD, 0xFA);
+          case DARK -> new Color(0x1F, 0x3F, 0x3B);
+        };
+      }
       default -> throw new IllegalArgumentException("Unexpected value: " + lafColorGroup);
     }
   }

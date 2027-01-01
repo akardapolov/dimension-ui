@@ -4,6 +4,7 @@ import static ru.dimension.ui.helper.ProgressBarHelper.createProgressBar;
 
 import java.awt.Color;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
@@ -18,6 +19,7 @@ import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.di.ServiceLocator;
 import ru.dimension.ui.component.broker.Destination;
 import ru.dimension.ui.component.broker.Message;
+import ru.dimension.ui.component.broker.MessageAction;
 import ru.dimension.ui.component.broker.MessageBroker;
 import ru.dimension.ui.component.broker.MessageBroker.Block;
 import ru.dimension.ui.component.broker.MessageBroker.Panel;
@@ -33,6 +35,8 @@ import ru.dimension.ui.component.module.chart.ChartModule;
 import ru.dimension.ui.component.module.chart.dialog.ChartDetailDialog;
 import ru.dimension.ui.component.panel.CollectStatusPanel;
 import ru.dimension.ui.component.panel.LegendPanel;
+import ru.dimension.ui.component.panel.popup.filter.FilterPanel;
+import ru.dimension.ui.component.panel.popup.filter.RealtimeStateProvider;
 import ru.dimension.ui.exception.SeriesExceedException;
 import ru.dimension.ui.helper.DateHelper;
 import ru.dimension.ui.helper.KeyHelper;
@@ -40,12 +44,15 @@ import ru.dimension.ui.helper.SwingTaskRunner;
 import ru.dimension.ui.manager.ProfileManager;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.chart.ChartType;
+import ru.dimension.ui.model.chart.ChartRange;
 import ru.dimension.ui.model.config.Metric;
 import ru.dimension.ui.model.function.GroupFunction;
 import ru.dimension.ui.model.info.QueryInfo;
 import ru.dimension.ui.model.info.gui.ChartInfo;
 import ru.dimension.ui.model.sql.GatherDataMode;
 import ru.dimension.ui.model.view.RangeRealTime;
+import ru.dimension.ui.router.event.EventDispatcher;
+import ru.dimension.ui.router.listener.CollectStartStopListener;
 import ru.dimension.ui.state.ChartKey;
 import ru.dimension.ui.state.CollectHealthTracker;
 import ru.dimension.ui.state.CollectStatus;
@@ -53,7 +60,7 @@ import ru.dimension.ui.state.CollectStatusListener;
 import ru.dimension.ui.state.UIState;
 
 @Log4j2
-public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements HelperChart {
+public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements HelperChart, MessageAction {
 
   @Getter
   private boolean isReadyRealTimeUpdate = false;
@@ -103,7 +110,12 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
 
   @Override
   public void updateChart() {
-    updateChartInternal(null, null);
+    FilterPanel filterPanel = view.getRealTimeFilterPanel();
+    if (filterPanel.hasActiveFilters()) {
+      updateChartInternal(filterPanel.getSeriesColorMap(), filterPanel.getActiveFilters());
+    } else {
+      updateChartInternal(null, null);
+    }
   }
 
   @Override
@@ -128,6 +140,7 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
           disposeChart();
 
           chart = createChartInstance(topMapSelected);
+          attachFilterSync(view.getRealTimeFilterPanel());
 
           if (seriesColorMap != null) {
             chart.loadSeriesColor(metric, seriesColorMap);
@@ -154,16 +167,14 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
           long begin = end - getRangeRealTime(model.getChartInfo());
           view.getRealTimeFilterPanel().setDataSource(model.getDStore(), metric, begin, end);
 
-          if (seriesColorMap == null) {
-            view.getRealTimeFilterPanel().clearFilterPanel();
-          }
           view.getRealTimeFilterPanel().setSeriesColorMap(chart.getSeriesColorMap());
           view.getRealTimeFilterPanel().getMetric().setGroupFunction(chart.getConfig().getMetric().getGroupFunction());
 
           return () -> {
             addChartToPanel(chart);
             isReadyRealTimeUpdate = true;
-            view.getRealTimeFilterPanel().setEnabled(false);
+            view.getRealTimeFilterPanel().setEnabled(true);
+            syncFilterPanel(view.getRealTimeFilterPanel());
 
             view.getRealTimeConfigBlock().revalidate();
             view.getRealTimeConfigBlock().repaint();
@@ -215,6 +226,38 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
 
   private void initializeFilterPanel() {
     view.getRealTimeFilterPanel().initializeChartPanel(model.getChartKey(), model.getTableInfo(), Panel.REALTIME);
+
+    view.getRealTimeFilterPanel().setRealtimeStateProvider(new RealtimeStateProvider() {
+      @Override
+      public ChartRange provideCurrentRange() {
+        ChartKey chartKey = model.getChartKey();
+        long end = model.getSqlQueryState().getLastTimestamp(chartKey.getProfileTaskQueryKey());
+        if (end == 0L) {
+          end = DateHelper.getNowMilli(ZoneId.systemDefault());
+        }
+        long begin = end - getRangeRealTime(model.getChartInfo());
+        return new ChartRange(begin, end);
+      }
+
+      @Override
+      public Map<String, Color> provideCurrentSeriesColorMap() {
+        SCP currentChart = chart;
+        return currentChart != null ? currentChart.getSeriesColorMap() : new HashMap<>();
+      }
+    });
+  }
+
+  @Override
+  public void receive(Message message) {
+    Panel panel = message.destination().panel();
+    Map<CProfile, LinkedHashSet<String>> topMapSelected = message.parameters().get("topMapSelected");
+    Map<String, Color> seriesColorMap = message.parameters().get("seriesColorMap");
+
+    if (Panel.REALTIME.equals(panel)) {
+      handleFilterChange(topMapSelected, seriesColorMap);
+    } else {
+      log.warn("Unsupported panel {}", panel);
+    }
   }
 
   private SCP createChartInstance(Map<CProfile, LinkedHashSet<String>> topMapSelected) {
@@ -374,6 +417,30 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
     broker.addReceiver(destinationRealtime, chartModule.getPresenter());
     broker.addReceiver(destinationHistory, chartModule.getPresenter());
 
+    EventDispatcher eventDispatcher = ServiceLocator.get(EventDispatcher.class);
+
+    CollectStartStopListener detailDialogListener = new CollectStartStopListener() {
+      @Override
+      public void fireOnStartCollect(ProfileTaskQueryKey collectKey) {
+      }
+
+      @Override
+      public void fireOnStopCollect(ProfileTaskQueryKey collectKey) {
+        if (dialog.isVisible()
+            && chartModule.isReadyRealTimeUpdate()
+            && chartModule.getPresenter().getModel().getKey().equals(collectKey)) {
+          try {
+            chartModule.loadData();
+            chartModule.refreshAutoDetail();
+          } catch (Exception e) {
+            log.error("Error loading data in chart detail dialog", e);
+          }
+        }
+      }
+    };
+
+    eventDispatcher.addCollectStartStopBreakdownListener(model.getKey(), detailDialogListener);
+
     if (detailDialogConsumer != null) {
       detailDialogConsumer.accept(dialog);
     }
@@ -383,6 +450,7 @@ public class PRChartPresenter extends BaseUnitPresenter<PRChartView> implements 
       public void windowClosed(java.awt.event.WindowEvent e) {
         broker.deleteReceiver(destinationRealtime, chartModule.getPresenter());
         broker.deleteReceiver(destinationHistory, chartModule.getPresenter());
+        eventDispatcher.removeCollectStartStopBreakdownListener(model.getKey());
 
         if (detailDialogConsumer != null) {
           detailDialogConsumer.accept(null);

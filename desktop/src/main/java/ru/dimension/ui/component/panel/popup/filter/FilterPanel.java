@@ -14,6 +14,7 @@ import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import javax.swing.JToggleButton;
@@ -30,6 +31,7 @@ import lombok.extern.log4j.Log4j2;
 import org.jdesktop.swingx.JXTable;
 import ru.dimension.db.core.DStore;
 import ru.dimension.db.model.profile.CProfile;
+import ru.dimension.di.ServiceLocator;
 import ru.dimension.tt.api.TT;
 import ru.dimension.tt.api.TTRegistry;
 import ru.dimension.tt.swing.TTTable;
@@ -38,12 +40,15 @@ import ru.dimension.tt.swingx.JXTableTables;
 import ru.dimension.ui.component.broker.MessageBroker;
 import ru.dimension.ui.component.broker.MessageBroker.Panel;
 import ru.dimension.ui.component.panel.popup.base.ConfigPopupPanel;
+import ru.dimension.ui.helper.ColorHelper;
 import ru.dimension.ui.helper.DateHelper;
+import ru.dimension.ui.model.chart.ChartRange;
 import ru.dimension.ui.model.config.Metric;
 import ru.dimension.ui.model.date.DateLocale;
 import ru.dimension.ui.model.info.TableInfo;
 import ru.dimension.ui.model.view.SeriesType;
 import ru.dimension.ui.state.ChartKey;
+import ru.dimension.ui.view.icon.FilterActiveIcon;
 import ru.dimension.ui.view.table.icon.ModelIconProviders;
 import ru.dimension.ui.view.table.row.Rows.ColumnRow;
 
@@ -77,6 +82,7 @@ public class FilterPanel extends ConfigPopupPanel {
   private JToggleButton showHideButton;
   private JButton closeButton;
   private JButton clearButton;
+  private final JLabel filterActiveIndicator;
 
   public FilterPanel(MessageBroker.Component component) {
     super(JPanel::new, "Filter >>", "Filter <<");
@@ -85,9 +91,15 @@ public class FilterPanel extends ConfigPopupPanel {
 
     columnsSearch = new JTextField();
     filterSearch = new JTextField();
+    filterActiveIndicator = new JLabel(new FilterActiveIcon(14));
+    filterActiveIndicator.setVisible(false);
+    filterActiveIndicator.setFocusable(false);
+    filterActiveIndicator.setToolTipText("Filter is active");
+    filterActiveIndicator.setAlignmentY(java.awt.Component.CENTER_ALIGNMENT);
+    filterActiveIndicator.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 0));
 
-    filtersPanel = new GanttPopupPanel(component);
-    filtersPanel.setOnFilterChanged(this::updateClearButtonState);
+    filtersPanel = new GanttPopupPanel(component, resolveColorHelper());
+    filtersPanel.setOnFilterChanged(this::updateFilterState);
 
     TTRegistry registry = TT.builder()
         .scanPackages("ru.dimension.ui.view.table.row")
@@ -103,6 +115,9 @@ public class FilterPanel extends ConfigPopupPanel {
 
     updateContent(this::createContentPanel);
     updateControlPanel(this::createControlPanel);
+
+    add(filterActiveIndicator);
+    updateFilterState();
   }
 
   private JPanel createControlPanel() {
@@ -293,12 +308,17 @@ public class FilterPanel extends ConfigPopupPanel {
     clearButton.setEnabled(panelEnabled && hasActiveFilters());
   }
 
-  private void updateClearButtonState() {
+  private void updateFilterState() {
     boolean panelEnabled = super.isEnabled();
-    clearButton.setEnabled(panelEnabled && hasActiveFilters());
+    boolean active = hasActiveFilters();
+    clearButton.setEnabled(panelEnabled && active);
+    filterActiveIndicator.setVisible(active);
+    revalidate();
+    repaint();
   }
 
   public void clearFilterPanel() {
+    this.selectedColumn = null;
     columnsTable.table().clearSelection();
     filtersPanel.clear();
     columnsSearch.setText("");
@@ -314,6 +334,68 @@ public class FilterPanel extends ConfigPopupPanel {
 
   public Map<CProfile, LinkedHashSet<String>> getActiveFilters() {
     return filtersPanel.getFilterSelectedMap();
+  }
+
+  public void syncActiveFilters(Map<CProfile, LinkedHashSet<String>> filters) {
+    filtersPanel.applyFilterSelection(filters);
+    if (isPopupOpen()) {
+      selectActiveFilterColumn();
+    }
+  }
+
+  @Override
+  public void openPopup() {
+    boolean wasOpen = isPopupOpen();
+    super.openPopup();
+    if (!wasOpen && isPopupOpen()) {
+      selectActiveFilterColumn();
+    }
+  }
+
+  public void selectActiveFilterColumn() {
+    selectDefaultFilterColumn(getActiveFilters());
+  }
+
+  private void selectDefaultFilterColumn(Map<CProfile, LinkedHashSet<String>> filters) {
+    if (selectedColumn != null || filters == null || allColumns.isEmpty()) {
+      return;
+    }
+    CProfile activeProfile = findActiveFilterProfile(filters);
+    if (activeProfile == null) {
+      return;
+    }
+    int modelRow = findColumnRow(activeProfile);
+    if (modelRow < 0) {
+      return;
+    }
+    int viewRow = columnsTable.table().convertRowIndexToView(modelRow);
+    if (viewRow >= 0) {
+      columnsTable.table().setRowSelectionInterval(viewRow, viewRow);
+    }
+  }
+
+  private CProfile findActiveFilterProfile(Map<CProfile, LinkedHashSet<String>> filters) {
+    if (metric != null) {
+      LinkedHashSet<String> metricValues = filters.get(metric.getYAxis());
+      if (metricValues != null && !metricValues.isEmpty()) {
+        return metric.getYAxis();
+      }
+    }
+    return filters.entrySet().stream()
+        .filter(entry -> entry.getValue() != null && !entry.getValue().isEmpty())
+        .map(Map.Entry::getKey)
+        .findFirst()
+        .orElse(null);
+  }
+
+  private int findColumnRow(CProfile profile) {
+    for (int row = 0; row < columnsTable.model().getRowCount(); row++) {
+      ColumnRow item = columnsTable.model().itemAt(row);
+      if (item != null && item.getName() != null && item.getName().equals(profile.getColName())) {
+        return row;
+      }
+    }
+    return -1;
   }
 
   private void loadColumns() {
@@ -353,8 +435,9 @@ public class FilterPanel extends ConfigPopupPanel {
     Map<String, Color> currentSeriesColorMap = this.seriesColorMap;
 
     if (realtimeStateProvider != null) {
-      currentBegin = realtimeStateProvider.provideCurrentBegin();
-      currentEnd = realtimeStateProvider.provideCurrentEnd();
+      ChartRange currentRange = realtimeStateProvider.provideCurrentRange();
+      currentBegin = currentRange.getBegin();
+      currentEnd = currentRange.getEnd();
       currentSeriesColorMap = realtimeStateProvider.provideCurrentSeriesColorMap();
     }
 
@@ -376,7 +459,17 @@ public class FilterPanel extends ConfigPopupPanel {
   }
 
   private void clearFilters() {
+    this.selectedColumn = null;
     filterSearch.setText("");
     filtersPanel.clear();
+  }
+
+  private ColorHelper resolveColorHelper() {
+    try {
+      return ServiceLocator.get(ColorHelper.class);
+    } catch (Exception e) {
+      log.warn("Could not resolve ColorHelper for filter panel", e);
+      return null;
+    }
   }
 }

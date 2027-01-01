@@ -20,6 +20,7 @@ import ru.dimension.ui.component.module.api.UnitPresenter;
 import ru.dimension.ui.component.module.api.UnitView;
 import ru.dimension.ui.component.module.chart.main.ChartModel;
 import ru.dimension.ui.component.panel.LegendPanel;
+import ru.dimension.ui.component.panel.popup.filter.FilterPanel;
 import ru.dimension.ui.helper.FilterHelper;
 import ru.dimension.ui.helper.LogHelper;
 import ru.dimension.ui.manager.ConfigurationManager;
@@ -41,7 +42,7 @@ public abstract class BaseUnitPresenter<V extends UnitView> implements UnitPrese
   protected final Metric metric;
 
   @Getter
-  protected SCP chart;
+  protected volatile SCP chart;
   protected JPanel detail;
 
   public BaseUnitPresenter(MessageBroker.Component component, ChartModel model, V view, ExecutorService executor) {
@@ -79,6 +80,13 @@ public abstract class BaseUnitPresenter<V extends UnitView> implements UnitPrese
     }
   }
 
+  public void refreshAutoDetail() {
+    JPanel currentDetail = this.detail;
+    if (currentDetail instanceof DetailDashboardPanel detailDashboardPanel) {
+      detailDashboardPanel.requestAutoRefresh();
+    }
+  }
+
   @Override
   public void handleLegendChangeAll(Boolean showLegend) {
     boolean visibility = showLegend != null && showLegend;
@@ -106,11 +114,22 @@ public abstract class BaseUnitPresenter<V extends UnitView> implements UnitPrese
         chart.getjFreeChart().getLegend().setVisible(visibility);
       }
       chart.setLegendTitleVisible(visibility);
-      chart.setSeriesTableLegendVisible(visibility);
 
       chart.clearSelectionRegion();
 
       chart.restoreSelectionRegionAfterNextDraw();
+    }
+  }
+
+  protected void syncFilterPanel(FilterPanel filterPanel) {
+    if (chart != null) {
+      filterPanel.syncActiveFilters(chart.getFilter());
+    }
+  }
+
+  protected void attachFilterSync(FilterPanel filterPanel) {
+    if (chart != null) {
+      chart.setFilterSyncListener(filterPanel::syncActiveFilters);
     }
   }
 

@@ -1,7 +1,6 @@
 package ru.dimension.ui.view.detail.raw;
 
 import java.awt.Color;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,18 +52,17 @@ public class RawDataDashboardPanel extends RawDataPanelCommon {
   protected void loadRawData(String tableName, long begin, long end) {
     log.info("Parameters begin: {}, end: {}", getDate(begin), getDate(end));
 
-    List<List<Object>> rawData;
     if (useFetchSize) {
-      rawData = batchResultSet.next() ? batchResultSet.getObject() : Collections.emptyList();
+      loadFirstFetchBatchReversed();
     } else {
-      rawData = dStore.getRawDataAll(tableName, begin, end);
-    }
+      List<List<Object>> rawData = dStore.getRawDataAll(tableName, begin, end);
 
-    if (!rawData.isEmpty()) {
-      hasData = true;
-    }
+      if (!rawData.isEmpty()) {
+        hasData = true;
+      }
 
-    loadToModel(rawData);
+      loadToModel(rawData);
+    }
 
     if (pendingSeriesColorMap != null && !pendingSeriesColorMap.isEmpty()) {
       Map<String, Color> presentSeriesColorMap = filterByPresentSeries(pendingSeriesColorMap);

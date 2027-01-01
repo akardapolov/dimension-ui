@@ -7,4 +7,5 @@ public interface IHistoryPreviewChart extends IPreviewChart {
   void handleHistoryRangeUI(RangeHistory range);
   void handleHistoryRange(RangeHistory range);
   void handleHistoryCustomRange(ChartRange range);
+  void refreshChartData(ChartRange range);
 }

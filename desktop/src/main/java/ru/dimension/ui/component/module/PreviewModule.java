@@ -76,14 +76,16 @@ public class PreviewModule implements CollectStartStopListener {
                        TableInfo tableInfo,
                        SqlQueryState sqlQueryState,
                        DStore dStore,
-                       DetailChartContext detailContext) {
+                       DetailChartContext detailContext,
+                       boolean shortMode,
+                       int breakdownColumns) {
     this.model = new PreviewModel(runMode, key, metric, queryInfo, chartInfo, tableInfo, sqlQueryState, dStore);
 
-    this.previewView = new PreviewView(PreviewMode.DETAIL, model);
+    this.previewView = new PreviewView(PreviewMode.DETAIL, model, shortMode, breakdownColumns);
 
     this.container = new PreviewPanelContainer(previewView);
 
-    PreviewChartFactory factory = PreviewChartFactory.history(detailContext);
+    PreviewChartFactory factory = PreviewChartFactory.history(detailContext, shortMode);
     this.presenter = new PreviewPresenter(model, previewView, PreviewMode.DETAIL, factory);
   }
 
@@ -111,6 +113,10 @@ public class PreviewModule implements CollectStartStopListener {
 
   public Component getComponent() {
     return container.getComponent();
+  }
+
+  public void refreshBreakdownRange(long begin, long end) {
+    presenter.refreshBreakdownRange(begin, end);
   }
 
   @Override
@@ -143,6 +149,7 @@ public class PreviewModule implements CollectStartStopListener {
           && dialogChartModule.isReadyRealTimeUpdate()) {
         try {
           dialogChartModule.loadData();
+          dialogChartModule.refreshAutoDetail();
         } catch (Exception e) {
           log.error("Error loading data in detail dialog", e);
         }

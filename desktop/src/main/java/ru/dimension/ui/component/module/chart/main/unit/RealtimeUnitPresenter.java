@@ -35,6 +35,7 @@ import ru.dimension.ui.helper.DateHelper;
 import ru.dimension.ui.helper.SwingTaskRunner;
 import ru.dimension.ui.model.ProfileTaskQueryKey;
 import ru.dimension.ui.model.chart.ChartType;
+import ru.dimension.ui.model.chart.ChartRange;
 import ru.dimension.ui.model.config.Metric;
 import ru.dimension.ui.model.function.GroupFunction;
 import ru.dimension.ui.model.info.QueryInfo;
@@ -47,6 +48,7 @@ import ru.dimension.ui.state.CollectHealthTracker;
 import ru.dimension.ui.state.CollectStatus;
 import ru.dimension.ui.state.CollectStatusListener;
 import ru.dimension.ui.state.UIState;
+import ru.dimension.ui.view.detail.DetailDashboardPanel;
 
 @Log4j2
 public class RealtimeUnitPresenter extends BaseUnitPresenter<RealtimeUnitView> implements HelperChart {
@@ -68,6 +70,7 @@ public class RealtimeUnitPresenter extends BaseUnitPresenter<RealtimeUnitView> i
     initializeFromState();
     setupHandlers();
     initializeFilterPanel();
+    initializeActionPanel();
     registerCollectStatusListener();
   }
 
@@ -102,33 +105,32 @@ public class RealtimeUnitPresenter extends BaseUnitPresenter<RealtimeUnitView> i
 
     view.getRealTimeFilterPanel().setRealtimeStateProvider(new RealtimeStateProvider() {
       @Override
-      public long provideCurrentBegin() {
+      public ChartRange provideCurrentRange() {
         ChartKey chartKey = model.getChartKey();
         long end = model.getSqlQueryState().getLastTimestamp(chartKey.getProfileTaskQueryKey());
         if (end == 0L) {
           end = DateHelper.getNowMilli(ZoneId.systemDefault());
         }
-        return end - getRangeRealTime(model.getChartInfo());
-      }
-
-      @Override
-      public long provideCurrentEnd() {
-        ChartKey chartKey = model.getChartKey();
-        long end = model.getSqlQueryState().getLastTimestamp(chartKey.getProfileTaskQueryKey());
-        if (end == 0L) {
-          end = DateHelper.getNowMilli(ZoneId.systemDefault());
-        }
-        return end;
+        long begin = end - getRangeRealTime(model.getChartInfo());
+        return new ChartRange(begin, end);
       }
 
       @Override
       public Map<String, Color> provideCurrentSeriesColorMap() {
-        if (chart != null) {
-          return chart.getSeriesColorMap();
-        }
-        return new HashMap<>();
+        SCP currentChart = chart;
+        return currentChart != null ? currentChart.getSeriesColorMap() : new HashMap<>();
       }
     });
+  }
+
+  private void initializeActionPanel() {
+    view.getRealTimeActionPanel().init(model.getChartKey(), model.getTableInfo(), this::handleActionConfigChange, true);
+  }
+
+  private void handleActionConfigChange() {
+    if (detail instanceof DetailDashboardPanel detailDashboardPanel) {
+      detailDashboardPanel.forceAutoRefresh();
+    }
   }
 
   private void initializeFromState() {
@@ -206,6 +208,7 @@ public class RealtimeUnitPresenter extends BaseUnitPresenter<RealtimeUnitView> i
 
           disposeChart();
           chart = createChartInstance(topMapSelected);
+          attachFilterSync(view.getRealTimeFilterPanel());
 
           if (seriesColorMap != null) {
             chart.loadSeriesColor(metric, seriesColorMap);
@@ -255,8 +258,8 @@ public class RealtimeUnitPresenter extends BaseUnitPresenter<RealtimeUnitView> i
             addChartToPanel(chart);
             addDetailToPanel(detail);
             isReadyUpdate = true;
-            boolean isCustom = chart.getSeriesType() == SeriesType.CUSTOM;
-            view.getRealTimeFilterPanel().setEnabled(!isCustom);
+            view.getRealTimeFilterPanel().setEnabled(true);
+            syncFilterPanel(view.getRealTimeFilterPanel());
           };
         },
         e -> {

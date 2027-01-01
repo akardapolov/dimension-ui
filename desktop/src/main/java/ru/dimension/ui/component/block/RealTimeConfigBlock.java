@@ -2,7 +2,7 @@ package ru.dimension.ui.component.block;
 
 import static ru.dimension.ui.laf.LafColorGroup.CHART_PANEL;
 
-import java.util.Collections;
+import java.awt.Component;
 import java.util.List;
 import javax.swing.JButton;
 import javax.swing.border.EtchedBorder;
@@ -17,24 +17,26 @@ import ru.dimension.ui.laf.LaF;
 
 public class RealTimeConfigBlock extends AbstractConfigBlock {
 
+  private RealTimeConfigBlock(Spec spec) {
+    super(spec);
+    setBorder(new EtchedBorder());
+    LaF.setBackgroundConfigPanel(CHART_PANEL, this);
+  }
+
   public RealTimeConfigBlock(FunctionPanel functionPanel,
                              RealTimeRangePanel realTimePanel,
                              LegendPanel legendPanel,
                              FilterPanel filterPanel,
                              ActionPanel actionPanel,
                              CollectStatusPanel collectStatusPanel) {
-    super(AbstractConfigBlock.Spec.builder()
-              .leftItems(List.of(
-                  AbstractConfigBlock.Item.builder().component(functionPanel).weightx(2.0 / 15).build(),
-                  AbstractConfigBlock.Item.builder().component(realTimePanel).weightx(2.0 / 15).build(),
-                  AbstractConfigBlock.Item.builder().component(legendPanel).weightx(1.0 / 15).build()
-              ))
-              .rightItems(List.of(filterPanel, actionPanel))
-              .trailingFill(collectStatusPanel)
-              .build());
-
-    setBorder(new EtchedBorder());
-    LaF.setBackgroundConfigPanel(CHART_PANEL, this);
+    this(createSpec(
+        functionPanel,
+        realTimePanel,
+        legendPanel,
+        List.of(filterPanel, actionPanel),
+        null,
+        collectStatusPanel
+    ));
   }
 
   public RealTimeConfigBlock(FunctionPanel functionPanel,
@@ -51,18 +53,31 @@ public class RealTimeConfigBlock extends AbstractConfigBlock {
                              FilterPanel filterPanel,
                              ActionPanel actionPanel,
                              JButton detailsButton) {
-    super(AbstractConfigBlock.Spec.builder()
-              .leftItems(List.of(
-                  AbstractConfigBlock.Item.builder().component(functionPanel).weightx(2.0 / 15).build(),
-                  AbstractConfigBlock.Item.builder().component(realTimePanel).weightx(2.0 / 15).build(),
-                  AbstractConfigBlock.Item.builder().component(legendPanel).weightx(1.0 / 15).build()
-              ))
-              .rightItems(List.of(filterPanel, actionPanel))
-              .trailing(detailsButton)
-              .build());
+    this(createSpec(
+        functionPanel,
+        realTimePanel,
+        legendPanel,
+        List.of(filterPanel, actionPanel),
+        detailsButton,
+        null
+    ));
+  }
 
-    setBorder(new EtchedBorder());
-    LaF.setBackgroundConfigPanel(CHART_PANEL, this);
+  public RealTimeConfigBlock(FunctionPanel functionPanel,
+                             RealTimeRangePanel realTimePanel,
+                             LegendPanel legendPanel,
+                             FilterPanel filterPanel,
+                             ActionPanel actionPanel,
+                             JButton detailsButton,
+                             CollectStatusPanel collectStatusPanel) {
+    this(createSpec(
+        functionPanel,
+        realTimePanel,
+        legendPanel,
+        List.of(filterPanel, actionPanel),
+        detailsButton,
+        collectStatusPanel
+    ));
   }
 
   public RealTimeConfigBlock(FunctionPanel functionPanel,
@@ -71,52 +86,41 @@ public class RealTimeConfigBlock extends AbstractConfigBlock {
                              ActionPanel actionPanel,
                              JButton detailsButton,
                              CollectStatusPanel collectStatusPanel) {
-    super(AbstractConfigBlock.Spec.builder()
-              .leftItems(List.of(
-                  AbstractConfigBlock.Item.builder().component(functionPanel).weightx(2.0 / 15).build(),
-                  AbstractConfigBlock.Item.builder().component(realTimePanel).weightx(2.0 / 15).build(),
-                  AbstractConfigBlock.Item.builder().component(legendPanel).weightx(1.0 / 15).build()
-              ))
-              .rightItems(List.of(actionPanel))
-              .trailing(detailsButton)
-              .trailingFill(collectStatusPanel)
-              .build());
-
-    setBorder(new EtchedBorder());
-    LaF.setBackgroundConfigPanel(CHART_PANEL, this);
+    this(createSpec(
+        functionPanel,
+        realTimePanel,
+        legendPanel,
+        List.of(actionPanel),
+        detailsButton,
+        collectStatusPanel
+    ));
   }
 
   public RealTimeConfigBlock(FunctionPanel functionPanel,
                              RealTimeRangePanel realTimePanel,
                              LegendPanel legendPanel,
                              CollectStatusPanel collectStatusPanel) {
-    super(Spec.builder()
-              .leftItems(List.of(
-                  Item.builder().component(functionPanel).weightx(2.0 / 15).build(),
-                  Item.builder().component(realTimePanel).weightx(2.0 / 15).build(),
-                  Item.builder().component(legendPanel).weightx(1.0 / 15).build()
-              ))
-              .rightItems(Collections.emptyList())
-              .trailingFill(collectStatusPanel)
-              .build());
-    setBorder(new EtchedBorder());
-    LaF.setBackgroundConfigPanel(CHART_PANEL, this);
+    this(createSpec(
+        functionPanel,
+        realTimePanel,
+        legendPanel,
+        List.of(),
+        null,
+        collectStatusPanel
+    ));
   }
 
   public RealTimeConfigBlock(FunctionPanel functionPanel,
                              RealTimeRangePanel realTimePanel,
                              LegendPanel legendPanel) {
-    super(Spec.builder()
-              .leftItems(List.of(
-                  Item.builder().component(functionPanel).weightx(2.0 / 15).build(),
-                  Item.builder().component(realTimePanel).weightx(2.0 / 15).build(),
-                  Item.builder().component(legendPanel).weightx(1.0 / 15).build()
-              ))
-              .rightItems(Collections.emptyList())
-              .trailing(null)
-              .build());
-    setBorder(new EtchedBorder());
-    LaF.setBackgroundConfigPanel(CHART_PANEL, this);
+    this(createSpec(
+        functionPanel,
+        realTimePanel,
+        legendPanel,
+        List.of(),
+        null,
+        null
+    ));
   }
 
   public RealTimeConfigBlock(FunctionPanel functionPanel,
@@ -124,16 +128,33 @@ public class RealTimeConfigBlock extends AbstractConfigBlock {
                              LegendPanel legendPanel,
                              ActionPanel actionPanel,
                              JButton detailsButton) {
-    super(Spec.builder()
-              .leftItems(List.of(
-                  Item.builder().component(functionPanel).weightx(2.0 / 15).build(),
-                  Item.builder().component(realTimePanel).weightx(2.0 / 15).build(),
-                  Item.builder().component(legendPanel).weightx(1.0 / 15).build()
-              ))
-              .rightItems(List.of(actionPanel))
-              .trailing(detailsButton)
-              .build());
-    setBorder(new EtchedBorder());
-    LaF.setBackgroundConfigPanel(CHART_PANEL, this);
+    this(createSpec(
+        functionPanel,
+        realTimePanel,
+        legendPanel,
+        List.of(actionPanel),
+        detailsButton,
+        null
+    ));
+  }
+
+  private static Spec createSpec(FunctionPanel functionPanel,
+                                 RealTimeRangePanel realTimePanel,
+                                 LegendPanel legendPanel,
+                                 List<Component> rightItems,
+                                 JButton detailsButton,
+                                 CollectStatusPanel collectStatusPanel) {
+    Spec.SpecBuilder builder = Spec.builder()
+        .leftItems(List.of(
+            Item.builder().component(functionPanel).weightx(2.0 / 15).build(),
+            Item.builder().component(realTimePanel).weightx(2.0 / 15).build(),
+            Item.builder().component(legendPanel).weightx(1.0 / 15).build()
+        ))
+        .rightItems(rightItems)
+        .trailing(detailsButton);
+    if (collectStatusPanel != null) {
+      builder.trailingFill(collectStatusPanel);
+    }
+    return builder.build();
   }
 }

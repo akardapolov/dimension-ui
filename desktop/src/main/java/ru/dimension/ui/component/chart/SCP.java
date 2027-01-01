@@ -3,9 +3,10 @@ package ru.dimension.ui.component.chart;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.lang.reflect.InvocationTargetException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -15,11 +16,9 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import jakarta.inject.Inject;
-import java.awt.Component;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import lombok.Getter;
 import lombok.Setter;
@@ -30,13 +29,13 @@ import org.jfree.chart.JFreeChart;
 import org.jfree.chart.axis.DateAxis;
 import org.jfree.chart.plot.PlotOrientation;
 import ru.dimension.db.core.DStore;
+import ru.dimension.db.model.output.GanttColumnCount;
 import ru.dimension.db.model.output.StackedColumn;
+import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.di.ServiceLocator;
 import ru.dimension.ui.component.chart.holder.DetailAndAnalyzeHolder;
 import ru.dimension.ui.exception.NotFoundException;
-import ru.dimension.ui.exception.SeriesExceedException;
 import ru.dimension.ui.helper.ColorHelper;
-import ru.dimension.ui.helper.ProgressBarHelper;
 import ru.dimension.ui.laf.LaF;
 import ru.dimension.ui.laf.LafColorGroup;
 import ru.dimension.ui.manager.ConfigurationManager;
@@ -65,9 +64,10 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
 
   protected Set<String> series;
 
-  protected SeriesSelectionPanel seriesSelectionPanel;
-
-  protected boolean seriesTableLegendVisible = true;
+  protected Map<CProfile, LinkedHashSet<String>> topMapSelected;
+  protected FunctionDataHandler dataHandler;
+  @Setter
+  private Consumer<Map<CProfile, LinkedHashSet<String>>> filterSyncListener;
 
   @Setter
   protected SqlQueryState sqlQueryState;
@@ -81,9 +81,6 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
   private final ColorHelper colorHelper;
 
   private static final AtomicInteger THREAD_SEQ = new AtomicInteger();
-
-  protected static final String MSG_NO_SERIES =
-      "<html><center>No series selected.<br>Check at least one series in the table.</center></html>";
 
   protected final ExecutorService executorService = createSeriesExecutor();
 
@@ -180,6 +177,9 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
 
   public abstract void loadData();
 
+  public void reloadData() {
+  }
+
   public void loadSeriesColor(Metric metric, Map<String, Color> seriesColorMap) {
     if (GroupFunction.COUNT.equals(metric.getGroupFunction())) {
       log.info("Try to load series color from the main chart");
@@ -229,6 +229,98 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
     return stackedChart.getSeriesColorMap();
   }
 
+  public Map<CProfile, LinkedHashSet<String>> getFilter() {
+    return topMapSelected;
+  }
+
+  public Map<CProfile, LinkedHashSet<String>> getTopMapSelected() {
+    return topMapSelected;
+  }
+
+  protected void applyInitialFilter(Map<CProfile, LinkedHashSet<String>> initialFilter) {
+    Map<CProfile, LinkedHashSet<String>> normalized = copyFilterMap(initialFilter);
+    if (isFilterEmpty(normalized)) {
+      this.topMapSelected = null;
+      setDataHandlerFilter(null);
+    } else {
+      this.topMapSelected = normalized;
+      setDataHandlerFilter(normalized);
+    }
+  }
+
+  protected void applyCustomSeriesFilter(Collection<String> selectedSeries) {
+    if (topMapSelected == null) {
+      topMapSelected = new HashMap<>();
+    }
+    LinkedHashSet<String> selected = selectedSeries == null
+        ? new LinkedHashSet<>()
+        : new LinkedHashSet<>(selectedSeries);
+    topMapSelected.put(config.getMetric().getYAxis(), selected);
+    setDataHandlerFilter(topMapSelected);
+    notifyFilterSync();
+  }
+
+  protected void setDataHandlerFilter(Map<CProfile, LinkedHashSet<String>> filter) {
+    if (dataHandler != null) {
+      dataHandler.setFilter(isFilterEmpty(filter) ? null : copyFilterMap(filter));
+    }
+  }
+
+  protected Map<CProfile, LinkedHashSet<String>> snapshotFilter() {
+    return isFilterEmpty(topMapSelected) ? null : copyFilterMap(topMapSelected);
+  }
+
+  private void notifyFilterSync() {
+    Consumer<Map<CProfile, LinkedHashSet<String>>> listener = filterSyncListener;
+    if (listener == null) {
+      return;
+    }
+    Map<CProfile, LinkedHashSet<String>> snapshot = snapshotFilter();
+    SwingUtilities.invokeLater(() -> listener.accept(snapshot));
+  }
+
+  protected static Map<CProfile, LinkedHashSet<String>> copyFilterMap(
+      Map<CProfile, LinkedHashSet<String>> source) {
+    Map<CProfile, LinkedHashSet<String>> copy = new HashMap<>();
+    if (source != null) {
+      source.forEach((profile, values) -> copy.put(
+          profile,
+          values == null ? new LinkedHashSet<>() : new LinkedHashSet<>(values)
+      ));
+    }
+    return copy;
+  }
+
+  protected static boolean isFilterEmpty(Map<CProfile, LinkedHashSet<String>> filter) {
+    return filter == null
+        || filter.isEmpty()
+        || filter.values().stream().allMatch(values -> values == null || values.isEmpty());
+  }
+
+  protected List<String> getSelectedSeriesFromFilter(
+      Map<CProfile, LinkedHashSet<String>> filterMap) {
+    if (filterMap == null) {
+      return List.of();
+    }
+    LinkedHashSet<String> selected = filterMap.get(config.getMetric().getYAxis());
+    if (selected == null || selected.isEmpty()) {
+      return List.of();
+    }
+    return new ArrayList<>(selected);
+  }
+
+  protected List<String> resolveSelectedSeries(List<String> distinct,
+                                               List<GanttColumnCount> ganttColumns,
+                                               int showSeries,
+                                               Collection<String> preselected) {
+    return new ArrayList<>(SeriesSelectionModel.resolveSelectedSeries(
+        distinct,
+        ganttColumns,
+        showSeries,
+        preselected
+    ));
+  }
+
   public CategoryTableXYDatasetRealTime getChartDataset() {
     return chartDataset;
   }
@@ -270,6 +362,10 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
 
   public JFreeChart getjFreeChart() {
     return jFreeChart;
+  }
+
+  public ChartPanel getSwingChartPanel() {
+    return stackedChart != null ? stackedChart.getChartPanel() : null;
   }
 
   public void clearSelectionRegion() {
@@ -316,13 +412,6 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
   public void setLegendTitleVisible(boolean visible) {
     if (this.stackedChart != null) {
       this.stackedChart.setLegendTitleVisible(visible, chartUISettings);
-    }
-  }
-
-  public void setSeriesTableLegendVisible(boolean legendVisible) {
-    this.seriesTableLegendVisible = legendVisible;
-    if (seriesSelectionPanel != null) {
-      seriesSelectionPanel.setLegendVisible(legendVisible);
     }
   }
 
@@ -388,99 +477,4 @@ public abstract class SCP extends JPanel implements HelperChart, DetailChart {
     }
   }
 
-  protected void runAction(String seriesName) {
-    if (executorService.isShutdown()) {
-      return;
-    }
-
-    executorService.submit(this::applySeriesSelection);
-  }
-
-  protected void applySeriesSelection() {
-    try {
-      Set<String> target = readSelection();
-      if (target.equals(new HashSet<>(series))) {
-        return;
-      }
-      try {
-        seriesSelectionPanel.setBlockRunAction(true);
-        seriesSelectionPanel.getJxTable().setEnabled(false);
-        onApplySelectionStart();
-
-        if (target.isEmpty()) {
-          applyEmptySelection();
-          showMessage(MSG_NO_SERIES);
-          return;
-        }
-
-        showProgressBar();
-        while (!target.equals(new HashSet<>(series))) {
-          applySelection(target);
-          target = readSelection();
-        }
-        showChart();
-      } finally {
-        seriesSelectionPanel.setBlockRunAction(false);
-        seriesSelectionPanel.getJxTable().setEnabled(true);
-        onApplySelectionFinish();
-      }
-    } catch (Exception e) {
-      log.error("Error applying series selection", e);
-      showMessage(getErrorMessage(e));
-    }
-  }
-
-  protected void applyEmptySelection() {
-    clearSeriesColor();
-    series.clear();
-    chartDataset.clear();
-    if (detailAndAnalyzeHolder != null) {
-      detailAndAnalyzeHolder.detailAction().cleanMainPanel();
-    }
-  }
-
-  protected void onApplySelectionStart() {
-  }
-
-  protected void onApplySelectionFinish() {
-  }
-
-  protected Set<String> readSelection() {
-    return new HashSet<>(seriesSelectionPanel.getCheckBoxSelected());
-  }
-
-  protected void showProgressBar() {
-    SwingUtilities.invokeLater(() -> showCenter(ProgressBarHelper.createProgressBar("Loading, please wait...")));
-  }
-
-  protected void showChart() {
-    SwingUtilities.invokeLater(() -> showCenter(stackedChart.getChartPanel()));
-  }
-
-  protected void showMessage(String message) {
-    SwingUtilities.invokeLater(() -> showCenter(new JLabel(message, SwingConstants.CENTER)));
-  }
-
-  private void showCenter(Component component) {
-    if (!(getLayout() instanceof BorderLayout layout)) {
-      return;
-    }
-    Component center = layout.getLayoutComponent(BorderLayout.CENTER);
-    if (center != null) {
-      remove(center);
-    }
-    add(component, BorderLayout.CENTER);
-    revalidate();
-    repaint();
-  }
-
-  protected String getErrorMessage(Exception e) {
-    if (e instanceof SeriesExceedException) {
-      return "<html><center>Too many series for a stacked chart (limit: " + THRESHOLD_SERIES
-          + ").<br>Uncheck some series.</center></html>";
-    }
-    return "<html><center>Cannot load data for the selected series. See log for details.</center></html>";
-  }
-
-  protected abstract void applySelection(Set<String> newSelection);
 }

@@ -47,22 +47,24 @@ public class ModelPresenter {
 
     this.view.setColumnToggleListener(this::handleColumnToggle);
     this.view.setMetricToggleListener(this::handleMetricToggle);
-    this.view.setNavigationActionListener(new ModelNavigationPanel.NodeActionListener() {
-      @Override
-      public void onStart(ModelNavigationPanel.Target target) {
-        sendManageAction(Action.START_PROFILE, target);
-      }
+    if (component == MessageBroker.Component.WORKSPACE) {
+      this.view.setNavigationActionListener(new ModelNavigationPanel.NodeActionListener() {
+        @Override
+        public void onStart(ModelNavigationPanel.Target target) {
+          sendManageAction(Action.START_PROFILE, target);
+        }
 
-      @Override
-      public void onStop(ModelNavigationPanel.Target target) {
-        sendManageAction(Action.STOP_PROFILE, target);
-      }
+        @Override
+        public void onStop(ModelNavigationPanel.Target target) {
+          sendManageAction(Action.STOP_PROFILE, target);
+        }
 
-      @Override
-      public void onPreview(ModelNavigationPanel.Target target) {
-        sendManageAction(Action.PREVIEW_PROFILE, target);
-      }
-    });
+        @Override
+        public void onPreview(ModelNavigationPanel.Target target) {
+          sendManageAction(Action.PREVIEW_PROFILE, target);
+        }
+      });
+    }
 
     this.view.setNavigationProfileListener(this::handleProfileNodeSelection);
     this.view.setNavigationManageListener(this::handleManageSync);

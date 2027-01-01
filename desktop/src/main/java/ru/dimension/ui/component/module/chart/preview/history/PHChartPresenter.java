@@ -3,7 +3,15 @@ package ru.dimension.ui.component.module.chart.preview.history;
 import static ru.dimension.ui.helper.ProgressBarHelper.createProgressBar;
 
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
+import java.util.Collections;
+import java.util.WeakHashMap;
+import java.util.Set;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.Date;
+import javax.swing.SwingUtilities;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -51,17 +59,42 @@ import ru.dimension.ui.state.UIState;
 public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements HelperChart {
 
   private final DetailChartContext detailContext;
+  private final boolean shortMode;
+
+  private boolean breakdownSettingsVisible = false;
+
+  private final Set<Component> attachedComponents =
+      Collections.newSetFromMap(new WeakHashMap<>());
+
+  private final MouseAdapter chartMouseListener = new MouseAdapter() {
+    @Override
+    public void mousePressed(MouseEvent e) {
+      if (SwingUtilities.isLeftMouseButton(e)) {
+        openDetail();
+      } else if (e.isPopupTrigger()) {
+        showChartSettingsPopup(e);
+      }
+    }
+
+    @Override
+    public void mouseReleased(MouseEvent e) {
+      if (e.isPopupTrigger()) {
+        showChartSettingsPopup(e);
+      }
+    }
+  };
 
   @Setter
   private Consumer<ChartDetailDialog> detailDialogConsumer;
 
   public PHChartPresenter(MessageBroker.Component component,
-                          PHChartModel model,
-                          PHChartView view,
-                          ExecutorService executor,
-                          DetailChartContext detailContext) {
+                           PHChartModel model,
+                           PHChartView view,
+                           ExecutorService executor,
+                           DetailChartContext detailContext) {
     super(component, model, view, executor);
     this.detailContext = detailContext;
+    this.shortMode = view.isShortMode();
   }
 
   @Override
@@ -102,6 +135,7 @@ public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements 
           disposeChart();
 
           chart = createChartInstance(topMapSelected);
+          attachFilterSync(view.getHistoryFilterPanel());
 
           if (seriesColorMap != null && !seriesColorMap.isEmpty()) {
             chart.loadSeriesColor(metric, seriesColorMap);
@@ -123,7 +157,10 @@ public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements 
 
           return () -> {
             addChartToPanel(chart);
-            view.getHistoryFilterPanel().setEnabled(false);
+    if (shortMode && chart != null) {
+      attachShortModeInteractions(chart);
+    }
+            view.getHistoryFilterPanel().setEnabled(true);
           };
         },
         e -> log.error("Error updating history preview chart", e),
@@ -202,7 +239,69 @@ public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements 
     ProfileTaskQueryKey key = model.getKey();
     DStore dStore = model.getDStore();
 
-    return bindSelectionHint(new HistorySCP(dStore, config, key, topMapSelected, true));
+    SCP chartInstance = bindSelectionHint(new HistorySCP(dStore, config, key, topMapSelected, true));
+
+    if (shortMode) {
+      attachShortModeInteractions(chartInstance);
+    }
+
+    return chartInstance;
+  }
+
+  private void attachShortModeInteractions(SCP chartInstance) {
+    attachMouseListenerDeep(chartInstance);
+
+    org.jfree.chart.ChartPanel chartPanel = chartInstance.getSwingChartPanel();
+    if (chartPanel != null) {
+      chartPanel.setPopupMenu(null);
+      attachMouseListenerDeep(chartPanel);
+    }
+  }
+
+  public void attachShortModeInteractions(javax.swing.JComponent card) {
+    if (!shortMode) {
+      return;
+    }
+
+    attachMouseListenerDeep(card);
+  }
+
+  private void attachMouseListenerDeep(Component component) {
+    if (!attachedComponents.add(component)) {
+      return;
+    }
+    component.addMouseListener(chartMouseListener);
+    if (component instanceof Container container) {
+      for (Component child : container.getComponents()) {
+        attachMouseListenerDeep(child);
+      }
+    }
+  }
+
+  private void showChartSettingsPopup(MouseEvent e) {
+    toggleBreakdownSettings();
+  }
+
+  private void toggleBreakdownSettings() {
+    setBreakdownSettingsVisible(!breakdownSettingsVisible);
+  }
+
+  private void setBreakdownSettingsVisible(boolean visible) {
+    breakdownSettingsVisible = visible;
+
+    if (visible) {
+      view.showSettingsDialog(view.getChartPanel());
+    } else {
+      view.hideSettingsDialog();
+    }
+  }
+
+  public void openDetail() {
+    try {
+      handleDetailsButton();
+    } catch (Exception e) {
+      log.error("Failed to open chart details dialog for {}", model.getChartKey(), e);
+    }
   }
 
   private SCP bindSelectionHint(SCP chartInstance) {
@@ -333,6 +432,38 @@ public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements 
     updateChart();
   }
 
+  public void refreshChartData(ChartRange range) {
+    model.getChartInfo().setRangeHistory(RangeHistory.CUSTOM);
+    model.getChartInfo().setCustomBegin(range.getBegin());
+    model.getChartInfo().setCustomEnd(range.getEnd());
+
+    SCP current = chart;
+    if (current == null) {
+      updateChart();
+      return;
+    }
+
+    current.getConfig().getChartInfo().setRangeHistory(RangeHistory.CUSTOM);
+    current.getConfig().getChartInfo().setCustomBegin(range.getBegin());
+    current.getConfig().getChartInfo().setCustomEnd(range.getEnd());
+
+    executor.execute(() -> {
+      try {
+        current.reloadData();
+        view.getHistoryFilterPanel().setDataSource(model.getDStore(), metric, range.getBegin(), range.getEnd());
+        view.getHistoryFilterPanel().setSeriesColorMap(current.getSeriesColorMap());
+        view.getHistoryFilterPanel().getMetric().setGroupFunction(current.getConfig().getMetric().getGroupFunction());
+        SwingUtilities.invokeLater(() -> {
+          view.getHistoryFilterPanel().setEnabled(true);
+          view.getChartPanel().revalidate();
+          view.getChartPanel().repaint();
+        });
+      } catch (Exception e) {
+        log.error("Error refreshing history preview chart data for {}", model.getChartKey(), e);
+      }
+    });
+  }
+
   private void sendShowChartFullMessage() {
     MessageBroker broker = MessageBroker.getInstance();
     Message message = Message.builder()
@@ -356,6 +487,10 @@ public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements 
   }
 
   public void handleChartConfigState(ChartConfigState chartConfigState) {
+    if (shortMode) {
+      setBreakdownSettingsVisible(breakdownSettingsVisible);
+      return;
+    }
     boolean showConfig = ChartConfigState.SHOW.equals(chartConfigState);
     log.info("Setting history config visibility to: {} for chart {}", showConfig, model.getChartKey());
 
@@ -430,6 +565,7 @@ public class PHChartPresenter extends BaseUnitPresenter<PHChartView> implements 
             && chartModule.getPresenter().getModel().getKey().equals(collectKey)) {
           try {
             chartModule.loadData();
+            chartModule.refreshAutoDetail();
           } catch (Exception e) {
             log.error("Error loading data in breakdown detail dialog", e);
           }

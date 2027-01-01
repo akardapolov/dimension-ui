@@ -128,6 +128,10 @@ public class ChartPresenter implements MessageAction {
     historyUnit.refreshAxisSettings();
   }
 
+  public void refreshAutoDetail() {
+    realtimeUnit.refreshAutoDetail();
+  }
+
   @Override
   public void receive(Message message) {
     log.info("Message received >>> {} with action >>> {}", message.destination(), message.action());

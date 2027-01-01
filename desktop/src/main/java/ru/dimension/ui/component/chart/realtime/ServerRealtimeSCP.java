@@ -4,16 +4,11 @@ import static ru.dimension.ui.component.chart.RangeUtils.getSubRangeSize;
 
 import java.awt.BorderLayout;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import javax.swing.JTextField;
 import lombok.extern.log4j.Log4j2;
 import ru.dimension.db.core.DStore;
 import ru.dimension.db.exception.BeginEndWrongOrderException;
@@ -25,7 +20,6 @@ import ru.dimension.db.model.output.StackedColumn;
 import ru.dimension.db.model.output.GanttColumnCount;
 import ru.dimension.db.model.profile.CProfile;
 import ru.dimension.ui.component.chart.ChartConfig;
-import ru.dimension.ui.component.chart.SeriesSelectionPanel;
 import ru.dimension.ui.component.chart.RangeUtils;
 import ru.dimension.ui.component.chart.RangeUtils.TimeRange;
 import ru.dimension.ui.helper.FilterHelper;
@@ -46,8 +40,6 @@ public class ServerRealtimeSCP extends RealtimeSCP {
   private final QueryInfo queryInfo;
   private final ChartInfo chartInfo;
   private final Metric metric;
-
-  protected Map<CProfile, LinkedHashSet<String>> topMapSelected;
 
   private boolean noDataFound = false;
   private TimeRange currentTimeRange = new TimeRange(0, 0);
@@ -75,16 +67,7 @@ public class ServerRealtimeSCP extends RealtimeSCP {
     this.metric = config.getMetric();
 
     this.dataHandler = initFunctionDataHandler(profileTaskQueryKey, metric, queryInfo, dStore);
-
-    if (topMapSelected != null) {
-      if (topMapSelected.values().stream().allMatch(LinkedHashSet::isEmpty)) {
-        this.topMapSelected = null;
-        this.dataHandler.setFilter(null);
-      } else {
-        this.topMapSelected = topMapSelected;
-        this.dataHandler.setFilter(topMapSelected);
-      }
-    }
+    applyInitialFilter(topMapSelected);
   }
 
   @Override
@@ -112,27 +95,22 @@ public class ServerRealtimeSCP extends RealtimeSCP {
           if (useCustom) {
             seriesType = SeriesType.CUSTOM;
 
-            int showSeries = SHOW_SERIES;
-
-            if (seriesSelectionPanel == null) {
-              seriesSelectionPanel = new SeriesSelectionPanel(this::runAction);
-            }
-
             List<GanttColumnCount> ganttColumns = getGanttColumns(dStore,
                                                                   queryInfo.getName(),
                                                                   metric.getYAxis(),
                                                                   chartRange);
 
-            seriesSelectionPanel.initializeTable(distinct, ganttColumns, showSeries);
-
-            List<String> checkBoxSelected = getCheckBoxSelected();
-            this.topMapSelected = new HashMap<>() {{
-              put(config.getMetric().getYAxis(), new LinkedHashSet<>(checkBoxSelected));
-            }};
-            this.dataHandler.setFilter(topMapSelected);
+            List<String> preselected = getSelectedSeriesFromFilter(topMapSelected);
+            List<String> selectedSeries = resolveSelectedSeries(
+                distinct,
+                ganttColumns,
+                SHOW_SERIES,
+                preselected
+            );
+            applyCustomSeriesFilter(selectedSeries);
 
             series.clear();
-            series.addAll(checkBoxSelected);
+            series.addAll(selectedSeries);
           } else {
             seriesType = SeriesType.COMMON;
             series.addAll(distinct);
@@ -145,11 +123,7 @@ public class ServerRealtimeSCP extends RealtimeSCP {
         log.error("Error fetching distinct series", e);
       }
 
-      if (seriesType == SeriesType.CUSTOM) {
-        initializeWithSeriesTable();
-      } else {
-        initializeGUI();
-      }
+      initializeGUI();
 
       try {
         initializeChartData(rangeStart, serverTimeMillis);
@@ -175,80 +149,6 @@ public class ServerRealtimeSCP extends RealtimeSCP {
     }
   }
 
-  protected void setCustomFilter() {
-    if (seriesType == SeriesType.CUSTOM) {
-      Set<String> newSelection = new HashSet<>(getCheckBoxSelected());
-
-      if (topMapSelected != null) {
-        topMapSelected.clear();
-        topMapSelected.putIfAbsent(metric.getYAxis(), new LinkedHashSet<>(newSelection));
-      } else {
-        topMapSelected = new HashMap<>() {{
-          put(metric.getYAxis(), new LinkedHashSet<>(newSelection));
-        }};
-      }
-
-      dataHandler.setFilter(topMapSelected);
-    }
-  }
-
-  @Override
-  protected void onApplySelectionStart() {
-    dataUpdateLock.lock();
-    disablePlotUpdates();
-  }
-
-  @Override
-  protected void onApplySelectionFinish() {
-    try {
-      enablePlotUpdates();
-    } finally {
-      if (dataUpdateLock.isHeldByCurrentThread()) {
-        dataUpdateLock.unlock();
-      }
-    }
-  }
-
-  protected void applySelection(Set<String> newSelection) {
-    clearSeriesColor();
-
-    series.clear();
-    series.addAll(newSelection);
-
-    setCustomFilter();
-
-    if (detailAndAnalyzeHolder != null) {
-      detailAndAnalyzeHolder.detailAction().cleanMainPanel();
-    }
-
-    reloadDataForCurrentRange();
-
-    if (detailAndAnalyzeHolder != null) {
-      detailAndAnalyzeHolder.detailAction().cleanMainPanel();
-      detailAndAnalyzeHolder.customAction().setCustomSeriesFilter(topMapSelected, getSeriesColorMap());
-    }
-  }
-
-  @Override
-  protected void applyEmptySelection() {
-    super.applyEmptySelection();
-    if (topMapSelected != null) {
-      topMapSelected.computeIfAbsent(metric.getYAxis(), k -> new LinkedHashSet<>()).clear();
-      dataHandler.setFilter(topMapSelected);
-    }
-  }
-
-  protected void initializeWithSeriesTable() {
-    this.setLayout(new BorderLayout());
-    this.add(stackedChart.getChartPanel(), BorderLayout.CENTER);
-    this.add(seriesSelectionPanel, BorderLayout.EAST);
-
-    seriesSelectionPanel.setLegendVisible(seriesTableLegendVisible);
-
-    this.revalidate();
-    this.repaint();
-  }
-
   @Override
   protected void reloadDataForCurrentRange() {
     try {
@@ -266,11 +166,6 @@ public class ServerRealtimeSCP extends RealtimeSCP {
     } catch (Exception e) {
       log.error("Error reloading data", e);
     }
-  }
-
-  @Override
-  public Map<CProfile, LinkedHashSet<String>> getFilter() {
-    return topMapSelected;
   }
 
   @Override
@@ -329,35 +224,22 @@ public class ServerRealtimeSCP extends RealtimeSCP {
 
       List<String> distinct = fetchDistinctSeries(chartRange);
 
-      int showSeries = SHOW_SERIES;
-      if (topMapSelected != null && topMapSelected.containsKey(metric.getYAxis())) {
-        List<String> combined = new ArrayList<>(topMapSelected.get(metric.getYAxis()));
-        for (String value : distinct) {
-          if (!combined.contains(value)) {
-            combined.add(value);
-          }
-        }
-        distinct = combined;
-        showSeries = topMapSelected.get(metric.getYAxis()).size();
-      }
+      List<String> preselected = getSelectedSeriesFromFilter(topMapSelected);
 
       List<GanttColumnCount> ganttColumns = getGanttColumns(dStore, queryInfo.getName(), metric.getYAxis(), chartRange);
 
-      List<String> tableDistinct = distinct;
-      int tableShowSeries = showSeries;
+      List<String> selectedSeries = resolveSelectedSeries(
+          distinct,
+          ganttColumns,
+          SHOW_SERIES,
+          preselected
+      );
 
       runOnEdt(() -> {
-        if (seriesSelectionPanel == null) {
-          seriesSelectionPanel = new SeriesSelectionPanel(this::runAction);
-        }
-
-        seriesSelectionPanel.initializeTable(tableDistinct, ganttColumns, tableShowSeries);
-
         series.clear();
-        series.addAll(getCheckBoxSelected());
-        setCustomFilter();
-
-        initializeWithSeriesTable();
+        series.addAll(selectedSeries);
+        applyCustomSeriesFilter(selectedSeries);
+        initializeGUI();
       });
     } catch (BeginEndWrongOrderException e) {
       log.error("Error reinitializing chart", e);
@@ -391,13 +273,6 @@ public class ServerRealtimeSCP extends RealtimeSCP {
 
   public SeriesType getSeriesType() {
     return seriesType;
-  }
-
-  public JTextField getSeriesSearch() {
-    if (seriesSelectionPanel == null) {
-      return null;
-    }
-    return seriesSelectionPanel.getSeriesSearch();
   }
 
   private void initializeChartData(long rangeStart, long serverTimeMillis)

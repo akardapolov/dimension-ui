@@ -30,7 +30,6 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 import javax.swing.border.EtchedBorder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -39,8 +38,6 @@ import org.jdesktop.swingx.JXTable;
 import org.jdesktop.swingx.JXTaskPaneContainer;
 import org.jdesktop.swingx.JXTitledSeparator;
 import org.jdesktop.swingx.VerticalLayout;
-import org.jdesktop.swingx.plaf.basic.CalendarHeaderHandler;
-import org.jdesktop.swingx.plaf.basic.SpinningCalendarHeaderHandler;
 import org.painlessgridbag.PainlessGridBag;
 import ru.dimension.tt.api.TT;
 import ru.dimension.tt.api.TTRegistry;
@@ -419,9 +416,6 @@ public class DesignView extends JPanel {
     DateTimePicker picker = new DateTimePicker();
     SimpleDateFormat format = new SimpleDateFormat(DesignHelper.DATE_FORMAT_PATTERN);
     picker.setFormats(format);
-    picker.setTimeFormat(format);
-    UIManager.put(CalendarHeaderHandler.uiControllerID, SpinningCalendarHeaderHandler.class.getName());
-    picker.getMonthView().setZoomable(true);
     return picker;
   }
 

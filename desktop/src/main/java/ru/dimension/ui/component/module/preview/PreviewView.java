@@ -4,7 +4,10 @@ import static ru.dimension.ui.helper.ProgressBarHelper.createProgressBar;
 import static ru.dimension.ui.laf.LafColorGroup.CHART_PANEL;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
+import java.awt.GridLayout;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -20,6 +23,7 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.ScrollPaneConstants;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.RowFilter;
@@ -60,6 +64,8 @@ import ru.dimension.ui.view.table.row.Rows.ColumnRow;
 @Getter
 public class PreviewView extends JPanel {
   private final PreviewMode mode;
+  private final boolean shortMode;
+  private final int breakdownColumns;
 
   private final PreviewModel model;
   private final JSplitPane splitPane;
@@ -92,14 +98,24 @@ public class PreviewView extends JPanel {
   private final CollapseCardPanel collapseCardPanel;
 
   private final JXTaskPaneContainer cardContainer;
+  private final JPanel gridContainer;
   private final JScrollPane cardScrollPane;
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private final ExecutorService pickAllExecutor = Executors.newSingleThreadExecutor();
 
   public PreviewView(PreviewMode mode,
                      PreviewModel model) {
+    this(mode, model, false, 3);
+  }
+
+  public PreviewView(PreviewMode mode,
+                     PreviewModel model,
+                     boolean shortMode,
+                     int breakdownColumns) {
     this.mode = mode;
     this.model = model;
+    this.shortMode = shortMode;
+    this.breakdownColumns = breakdownColumns;
 
     this.setBorder(new EtchedBorder());
 
@@ -157,16 +173,23 @@ public class PreviewView extends JPanel {
 
     this.previewConfigBlock = new PreviewConfigBlock(rangePanel,
                                                      realTimeLegendPanel,
-                                                     configShowHidePanel,
+                                                     PreviewMode.PREVIEW.equals(mode) ? configShowHidePanel : null,
                                                      collapseCardPanel);
 
     this.cardContainer = new JXTaskPaneContainer();
     LaF.setBackgroundColor(CHART_PANEL, cardContainer);
     cardContainer.setBackgroundPainter(null);
 
+    this.gridContainer = new ShortGridPanel(Math.max(1, breakdownColumns));
+    LaF.setBackgroundColor(CHART_PANEL, gridContainer);
+
     this.cardScrollPane = new JScrollPane();
     GUIHelper.setScrolling(cardScrollPane);
-    cardScrollPane.setViewportView(cardContainer);
+    if (shortMode) {
+      cardScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+      cardScrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
+    }
+    cardScrollPane.setViewportView(shortMode ? gridContainer : cardContainer);
 
     LaF.setBackgroundColor(CHART_PANEL, this);
 
@@ -339,9 +362,7 @@ public class PreviewView extends JPanel {
         columnTable.model().setValueAt(false, i, pickColumnIndex);
       }
 
-      cardContainer.removeAll();
-      cardContainer.revalidate();
-      cardContainer.repaint();
+      clearChartsContainer();
     } finally {
       ignoreCheckboxEvents = false;
       updatePickAllCheckboxState();
@@ -349,16 +370,101 @@ public class PreviewView extends JPanel {
   }
 
   private void addTaskPane(IPreviewChart taskPane) {
-    cardContainer.add(taskPane.asTaskPane());
-    cardContainer.revalidate();
-    cardContainer.repaint();
+    Container container = getChartsContainer();
+    container.add(taskPane.asTaskPane());
+    revalidateChartsContainer();
   }
 
   public void removeTaskPane(IPreviewChart taskPane) {
     setColumnSelected(taskPane.getTitle(), false);
-    cardContainer.remove(taskPane.asTaskPane());
-    cardContainer.revalidate();
-    cardContainer.repaint();
+    getChartsContainer().remove(taskPane.asTaskPane());
+    revalidateChartsContainer();
+  }
+
+  private Container getChartsContainer() {
+    return shortMode ? gridContainer : cardContainer;
+  }
+
+  private static class ShortGridPanel extends JPanel implements javax.swing.Scrollable {
+    private final int maxColumns;
+
+    private ShortGridPanel(int columns) {
+      this.maxColumns = Math.max(1, columns);
+      setLayout(new GridLayout(0, maxColumns));
+    }
+
+    @Override
+    protected void addImpl(Component comp, Object constraints, int index) {
+      super.addImpl(comp, constraints, index);
+      updateColumns();
+    }
+
+    @Override
+    public void remove(Component comp) {
+      super.remove(comp);
+      updateColumns();
+    }
+
+    @Override
+    public void removeAll() {
+      super.removeAll();
+      updateColumns();
+    }
+
+    private void updateColumns() {
+      int count = getComponentCount();
+      int columns = maxColumns;
+      if (count >= 2) {
+        columns = Math.max(1, Math.min(maxColumns, (count + 1) / 2));
+      }
+      if (getLayout() instanceof GridLayout layout && layout.getColumns() != columns) {
+        setLayout(new GridLayout(0, columns));
+      }
+    }
+
+    @Override
+    public Dimension getPreferredScrollableViewportSize() {
+      return getPreferredSize();
+    }
+
+    @Override
+    public int getScrollableUnitIncrement(java.awt.Rectangle visibleRect, int orientation, int direction) {
+      return 32;
+    }
+
+    @Override
+    public int getScrollableBlockIncrement(java.awt.Rectangle visibleRect, int orientation, int direction) {
+      return Math.max(64, visibleRect.height - 32);
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+      return true;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportHeight() {
+      return false;
+    }
+  }
+
+  private void clearChartsContainer() {
+    if (shortMode) {
+      gridContainer.removeAll();
+    } else {
+      cardContainer.removeAll();
+    }
+    revalidateChartsContainer();
+  }
+
+  private void revalidateChartsContainer() {
+    if (shortMode) {
+      gridContainer.revalidate();
+      gridContainer.repaint();
+    } else {
+      cardContainer.revalidate();
+      cardContainer.repaint();
+    }
   }
 
   public void removeChartCard(IPreviewChart taskPane) {
